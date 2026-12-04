@@ -18,6 +18,17 @@ export declare function exchangeCookieBySToken(login: STokenLogin, device?: Logi
  * @returns 各账号的刷新结果
  */
 export declare function refreshUserCookies(userId: string): Promise<string[]>;
+/** 用账号保存的 SToken 兑换新 CK 并写回数据库；同一账号并发调用共用一次兑换。
+ * @param accountId 米游社账号 ID
+ * @param userId 发起刷新的主用户 ID，传入时校验该用户仍绑定此账号
+ * @returns 刷新完成
+ */
+export declare function refreshAccountCookie(accountId: string, userId?: string): Promise<void>;
+/** 接口返回登录失效时自动刷新 CK，失败后进入冷却期。
+ * @param accountId 米游社账号 ID
+ * @returns 是否刷新成功
+ */
+export declare function autoRefreshAccountCookie(accountId: string): Promise<boolean>;
 /** 用当前原神角色所属账号的 SToken 生成抽卡记录导入链接。
  * @param userId 发送者的主用户 ID
  * @returns 角色 UID 和供 genshin 导入的链接

@@ -72,7 +72,7 @@ export function getServer(uid, game) {
 export async function request(operation, context, params) {
     return execute(operation, context, params);
 }
-/** 发送兼容端点，统一签名、凭据及设备管理。
+/** 发送兼容端点；国服账号返回登录失效（-100）时用 SToken 自动刷新 CK 并重试一次。
  * @param operation 原插件接口名
  * @param context 角色与账号上下文
  * @param params 原接口参数
@@ -80,6 +80,30 @@ export async function request(operation, context, params) {
  * @returns 未转换的原始响应
  */
 export async function execute(operation, context, params = {}, probe = {}) {
+    const result = await executeOnce(operation, context, params, probe);
+    if (result.retcode !== -100)
+        return result;
+    const server = context.server || getServer(String(context.uid), context.game);
+    if (!/cn_|_cn/.test(server))
+        return result;
+    let accountId = String(context.accountId || accountIdFromCookie(context.cookie) || '');
+    if (!accountId && context.userId && !context.cookie)
+        accountId = String((await resolveAccount(context.userId, context.game))?.ltuid || '');
+    if (!accountId)
+        return result;
+    const { autoRefreshAccountCookie } = await import('./stoken.js');
+    if (!(await autoRefreshAccountCookie(accountId)))
+        return result;
+    return executeOnce(operation, context, params, probe);
+}
+/** 发送兼容端点，统一签名、凭据及设备管理。
+ * @param operation 原插件接口名
+ * @param context 角色与账号上下文
+ * @param params 原接口参数
+ * @param probe 测试请求覆盖项
+ * @returns 未转换的原始响应
+ */
+async function executeOnce(operation, context, params = {}, probe = {}) {
     const op = aliases[operation] || operation;
     if (!core.has(op))
         throw new Error(`尚未接管接口：${operation}`);

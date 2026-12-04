@@ -25,7 +25,11 @@ const TOKEN_TYPE = { ltoken: 2, cookieToken: 4 } as const
 /** 通行证 SDK 序列化时转义的字符。U+2028/U+2029 和反斜杠用码点构造，源码中不出现转义序列。 */
 const PASSPORT_ESCAPE = new RegExp(`[<>&='${String.fromCharCode(0x2028, 0x2029)}]`, 'gu')
 const BACKSLASH = String.fromCharCode(92)
-const refreshing = new Set<string>()
+/** 正在进行的 CK 刷新，同一账号并发请求共用一次兑换。 */
+const refreshing = new Map<string, Promise<void>>()
+/** 自动刷新失败后的冷却截止时间，避免 stoken 失效时反复请求通行证接口。 */
+const autoRefreshCooldown = new Map<string, number>()
+const AUTO_REFRESH_COOLDOWN_MS = 10 * 60 * 1000
 
 /** 请求凭据接口并校验 HTTP、业务状态及响应数据。
  * @param url 米游社接口地址
@@ -220,45 +224,81 @@ export async function refreshUserCookies(userId: string): Promise<string[]> {
       results.push(`账号 ${accountId}：缺少 stoken，请重新扫码登录`)
       continue
     }
-    if (refreshing.has(accountId)) {
-      results.push(`账号 ${accountId}：正在刷新，请稍后再试`)
-      continue
-    }
-    refreshing.add(accountId)
     try {
-      const ck = await exchangeCookieBySToken(
-        {
-          accountId,
-          stoken: account.stoken,
-          mid: account.mid,
-          ltoken: cookieValue(account.ck || '', 'ltoken'),
-        },
-        parseDevice(account.login_device),
-      )
-      await writeTransaction(async (transaction) => {
-        const current = await MysUserDB.findByPk(accountId, { transaction })
-        const user = await UserDB.findByPk(userId, { transaction })
-        if (
-          !user?.ltuids.split(',').includes(accountId) ||
-          !current ||
-          current.stoken !== account.stoken ||
-          current.mid !== account.mid ||
-          current.ck !== account.ck
-        )
-          throw new Error('账号绑定或凭据已变更，请重新执行刷新')
-        await current.update({ ck }, { transaction, fields: ['ck'] })
-      })
-      await notifyAccountChange({ accountId, userIds: await accountUsers(accountId) })
+      await refreshAccountCookie(accountId, userId)
+      autoRefreshCooldown.delete(accountId)
       results.push(`账号 ${accountId}：CK 刷新成功`)
     } catch (error) {
       results.push(
         `账号 ${accountId}：${error instanceof Error ? error.message : '刷新失败，请稍后重试'}`,
       )
-    } finally {
-      refreshing.delete(accountId)
     }
   }
   return results
+}
+
+/** 用账号保存的 SToken 兑换新 CK 并写回数据库；同一账号并发调用共用一次兑换。
+ * @param accountId 米游社账号 ID
+ * @param userId 发起刷新的主用户 ID，传入时校验该用户仍绑定此账号
+ * @returns 刷新完成
+ */
+export async function refreshAccountCookie(accountId: string, userId?: string): Promise<void> {
+  const pending = refreshing.get(accountId)
+  if (pending) return pending
+  const task = (async () => {
+    const account = await MysUserDB.findByPk(accountId)
+    if (!account) throw new Error('账号不存在，请重新扫码登录')
+    if (!account.stoken) throw new Error('缺少 stoken，请重新扫码登录')
+    const ck = await exchangeCookieBySToken(
+      {
+        accountId,
+        stoken: account.stoken,
+        mid: account.mid,
+        ltoken: cookieValue(account.ck || '', 'ltoken'),
+      },
+      parseDevice(account.login_device),
+    )
+    await writeTransaction(async (transaction) => {
+      const current = await MysUserDB.findByPk(accountId, { transaction })
+      const user = userId ? await UserDB.findByPk(userId, { transaction }) : undefined
+      if (
+        (userId && !user?.ltuids.split(',').includes(accountId)) ||
+        !current ||
+        current.stoken !== account.stoken ||
+        current.mid !== account.mid ||
+        current.ck !== account.ck
+      )
+        throw new Error('账号绑定或凭据已变更，请重新执行刷新')
+      await current.update({ ck }, { transaction, fields: ['ck'] })
+    })
+    await notifyAccountChange({ accountId, userIds: await accountUsers(accountId) })
+  })()
+  refreshing.set(accountId, task)
+  try {
+    await task
+  } finally {
+    refreshing.delete(accountId)
+  }
+}
+
+/** 接口返回登录失效时自动刷新 CK，失败后进入冷却期。
+ * @param accountId 米游社账号 ID
+ * @returns 是否刷新成功
+ */
+export async function autoRefreshAccountCookie(accountId: string): Promise<boolean> {
+  if ((autoRefreshCooldown.get(accountId) || 0) > Date.now()) return false
+  try {
+    await refreshAccountCookie(accountId)
+    autoRefreshCooldown.delete(accountId)
+    ;(globalThis.logger || console).mark?.(`[mhy-plugin] 账号 ${accountId} CK 已失效，已自动刷新`)
+    return true
+  } catch (error) {
+    autoRefreshCooldown.set(accountId, Date.now() + AUTO_REFRESH_COOLDOWN_MS)
+    ;(globalThis.logger || console).error(
+      `[mhy-plugin] 账号 ${accountId} CK 自动刷新失败：${error instanceof Error ? error.message : '未知错误'}`,
+    )
+    return false
+  }
 }
 
 /** 用当前原神角色所属账号的 SToken 生成抽卡记录导入链接。

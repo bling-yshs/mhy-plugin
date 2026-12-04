@@ -22,7 +22,7 @@ export declare function getServer(uid: string, game: Game): string;
  * @returns 完整米哈游响应
  */
 export declare function request<K extends keyof Operations>(operation: K, context: RequestContext, params: Operations[K]['params']): Promise<ApiResponse<Operations[K]['data']>>;
-/** 发送兼容端点，统一签名、凭据及设备管理。
+/** 发送兼容端点；国服账号返回登录失效（-100）时用 SToken 自动刷新 CK 并重试一次。
  * @param operation 原插件接口名
  * @param context 角色与账号上下文
  * @param params 原接口参数
