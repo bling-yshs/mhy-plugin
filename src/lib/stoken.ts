@@ -216,7 +216,7 @@ export async function exchangeCookieBySToken(
  */
 export async function refreshUserCookies(userId: string): Promise<string[]> {
   const accounts = await getAccounts(userId)
-  if (!accounts.length) return ['请先发送 #扫码登录 绑定米游社账号']
+  if (!accounts.length) return ['请先发送 #扫码登录']
   const results: string[] = []
   for (const account of accounts) {
     const accountId = String(account.ltuid)

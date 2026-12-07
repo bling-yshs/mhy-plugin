@@ -6,13 +6,13 @@ import type { ApiResponse, Game, JsonValue } from '../types/api.js'
 import { Op } from 'sequelize'
 
 const running = new Set<string>()
-const gameNames = { gs: '原神', sr: '星铁', zzz: '绝区零' }
+export const gameNames = { gs: '原神', sr: '星铁', zzz: '绝区零' }
 
 /** 设置发送者关联账号的对应游戏签到开关，已处于目标状态的账号不写库。
  * @param userId 发送者 ID
  * @param game 游戏
  * @param enabled 是否开启
- * @returns 本次变更的和原本已是目标状态的米游社账号 ID
+ * @returns 本次变更的和原本已是目标状态的米游社账号 ID，没有该游戏账号时都为空
  */
 export async function setAutoSign(
   userId: string,
@@ -20,7 +20,7 @@ export async function setAutoSign(
   enabled: boolean,
 ): Promise<{ changed: string[]; unchanged: string[] }> {
   const accounts = (await getAccounts(userId)).filter(account => account.uids[game]?.length)
-  if (!accounts.length) throw new Error(`请先绑定${gameNames[game]}的米游社账号`)
+  if (!accounts.length) return { changed: [], unchanged: [] }
   return writeTransaction(async transaction => {
     const changed: string[] = []
     const unchanged: string[] = []
@@ -141,7 +141,7 @@ export async function signUser(userId: string, game: Game): Promise<string[]> {
       messages.push(await signRole(String(account.ltuid), game, uid, true))
     }
   }
-  return messages.length ? messages : [`请先绑定${gameNames[game]}的米游社账号`]
+  return messages.length ? messages : [`没有绑定${gameNames[game]}角色的米游社账号，请先发送 #扫码登录`]
 }
 
 /** 连续三个自然日的记录全部失败时关闭账号对应游戏的自动签到。
@@ -213,5 +213,5 @@ export async function getSignStatus(userId: string): Promise<string> {
     }
     lines.push(`米游社账号 ${account.ltuid} 自动签到状态\n${switches.join(' | ')}`)
   }
-  return lines.join('\n\n') || '请先扫码绑定米游社账号'
+  return lines.join('\n\n') || '请先发送 #扫码登录'
 }
