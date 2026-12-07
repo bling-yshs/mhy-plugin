@@ -4,15 +4,19 @@
 
 迁移配置读取云崽根目录的 `config/default_config/db.yaml` 和 `config/config/db.yaml`，按云崽同样的方式合并配置。SQLite 的 `storage` 相对云崽根目录解析，当前默认路径是 `data/db/data.db`。执行命令时会打印数据库绝对路径。
 
-## 本次结构修改
+## 结构修改
 
-仅修改 `CommissionReminderSettings`：
+`20261007000100-simplify-commission-reminders` 修改 `CommissionReminderSettings`：
 
 - 删除 `enabled = 0` 的历史关闭记录。
 - 将 `last_check_date` 重命名为 `last_success_at`，保留列中的值。
 - 删除 `enabled` 列。表内每一行代表开启的订阅，关闭指令直接删除该行。
 
-原有开启的订阅、机器人、群、用户 ID 和成功时间保留。其余五张业务表保持原结构。
+原有开启的订阅、机器人、群、用户 ID 和成功时间保留。
+
+`20261207000100-add-mys-user-ck-valid` 为 `MysUsers` 添加 `ck_valid BOOLEAN NOT NULL DEFAULT 1`，已有账号全部视为凭据有效，用途见 [游戏签到](check-in.md)。
+
+其余业务表保持原结构。
 
 ## 安装与更新
 
@@ -39,7 +43,7 @@ pnpm db:migrate
 pnpm db:migrate:status
 ```
 
-## 撤销本次结构修改
+## 撤销结构修改
 
 停止机器人后，在插件目录执行：
 
@@ -47,7 +51,7 @@ pnpm db:migrate:status
 pnpm db:migrate:undo
 ```
 
-该命令先备份，再执行迁移的 `down`。本次 `down` 会恢复 `enabled` 和 `last_check_date`，现存订阅设为开启。撤销结构后需要使用与旧结构对应的插件代码再启动；当前版本启动会自动再次执行被撤销的迁移。迁移时删除的历史关闭记录可从迁移前备份恢复。
+该命令先备份，再执行最近一次迁移的 `down`。`add-mys-user-ck-valid` 的 `down` 删除 `ck_valid` 列；`simplify-commission-reminders` 的 `down` 恢复 `enabled` 和 `last_check_date`，现存订阅设为开启。撤销结构后需要使用与旧结构对应的插件代码再启动；当前版本启动会自动再次执行被撤销的迁移。迁移时删除的历史关闭记录可从迁移前备份恢复。
 
 ## 后续结构修改
 

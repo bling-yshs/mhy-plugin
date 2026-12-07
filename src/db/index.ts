@@ -67,6 +67,8 @@ export class MysUserDB extends BaseModel {
   declare mid: string | null
   declare login_device: string | null
   declare bound_device: string | null
+  /** 凭据是否可用；SToken 确认无法兑换新 CK 时为 false，重新登录或刷新成功后恢复。 */
+  declare ck_valid: boolean
   declare uids: Uids
   /** 查找账号或创建未持久化对象。
    * @param ltuid 米游社账号
@@ -82,8 +84,10 @@ export class MysUserDB extends BaseModel {
    */
   async saveDB(mys: LegacyAccount): Promise<void | false> {
     if (!mys.ck || !mys.device || !mys.db) return false
-    this.set({ ck: mys.ck, type: mys.type, device: mys.device, uids: mys.uids })
-    await this.save({ fields: ['ltuid', 'ck', 'type', 'device', 'uids'] })
+    // 旧模型保存不一定是换绑 CK，只有 CK 变化时才恢复有效标识。
+    const ck_valid = this.ck === mys.ck ? this.ck_valid : true
+    this.set({ ck: mys.ck, type: mys.type, device: mys.device, uids: mys.uids, ck_valid })
+    await this.save({ fields: ['ltuid', 'ck', 'type', 'device', 'uids', 'ck_valid'] })
   }
 }
 
@@ -195,6 +199,7 @@ BaseModel.initDB(MysUserDB, {
   mid: DataTypes.STRING,
   login_device: DataTypes.TEXT,
   bound_device: DataTypes.TEXT,
+  ck_valid: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
   uids: {
     type: DataTypes.STRING,
     /** 获取账号游戏 UID。
