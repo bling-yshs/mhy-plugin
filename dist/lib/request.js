@@ -72,7 +72,15 @@ export function getServer(uid, game) {
 export async function request(operation, context, params) {
     return execute(operation, context, params);
 }
-/** 发送兼容端点；国服账号返回登录失效（-100）时用 SToken 自动刷新 CK 并重试一次。
+/** 判断响应是否为登录失效，判定规则与 genshin checkCode 一致。
+ * @param result 米哈游响应
+ * @returns 是否登录失效
+ */
+function isLoginExpired(result) {
+    return ([-1, -100, 1001, 10001, 10103].includes(Number(result.retcode)) &&
+        /(登录|login)/i.test(result.message || ''));
+}
+/** 发送兼容端点；国服账号返回登录失效时用 SToken 自动刷新 CK 并重试一次。
  * @param operation 原插件接口名
  * @param context 角色与账号上下文
  * @param params 原接口参数
@@ -81,7 +89,7 @@ export async function request(operation, context, params) {
  */
 export async function execute(operation, context, params = {}, probe = {}) {
     const result = await executeOnce(operation, context, params, probe);
-    if (result.retcode !== -100)
+    if (!isLoginExpired(result))
         return result;
     const server = context.server || getServer(String(context.uid), context.game);
     if (!/cn_|_cn/.test(server))

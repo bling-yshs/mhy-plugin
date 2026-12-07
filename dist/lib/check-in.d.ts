@@ -1,11 +1,14 @@
 import type { Game } from '../types/api.js';
-/** 设置发送者关联账号的对应游戏签到开关。
+/** 设置发送者关联账号的对应游戏签到开关，已处于目标状态的账号不写库。
  * @param userId 发送者 ID
  * @param game 游戏
  * @param enabled 是否开启
- * @returns 更新的米游社账号 ID
+ * @returns 本次变更的和原本已是目标状态的米游社账号 ID
  */
-export declare function setAutoSign(userId: string, game: Game, enabled: boolean): Promise<string[]>;
+export declare function setAutoSign(userId: string, game: Game, enabled: boolean): Promise<{
+    changed: string[];
+    unchanged: string[];
+}>;
 /** 为一个角色执行签到，手动成功时提示缺少绑定设备；自动任务遇到当天任意记录即跳过。
  * @param ltuid 米游社账号 ID
  * @param game 游戏

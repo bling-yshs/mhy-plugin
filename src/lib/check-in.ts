@@ -8,21 +8,34 @@ import { Op } from 'sequelize'
 const running = new Set<string>()
 const gameNames = { gs: '原神', sr: '星铁', zzz: '绝区零' }
 
-/** 设置发送者关联账号的对应游戏签到开关。
+/** 设置发送者关联账号的对应游戏签到开关，已处于目标状态的账号不写库。
  * @param userId 发送者 ID
  * @param game 游戏
  * @param enabled 是否开启
- * @returns 更新的米游社账号 ID
+ * @returns 本次变更的和原本已是目标状态的米游社账号 ID
  */
-export async function setAutoSign(userId: string, game: Game, enabled: boolean): Promise<string[]> {
+export async function setAutoSign(
+  userId: string,
+  game: Game,
+  enabled: boolean,
+): Promise<{ changed: string[]; unchanged: string[] }> {
   const accounts = (await getAccounts(userId)).filter(account => account.uids[game]?.length)
   if (!accounts.length) throw new Error(`请先绑定${gameNames[game]}的米游社账号`)
-  await writeTransaction(async transaction => {
+  return writeTransaction(async transaction => {
+    const changed: string[] = []
+    const unchanged: string[] = []
     for (const account of accounts) {
-      await AutoSignSettingDB.upsert({ ltuid: String(account.ltuid), game, enabled }, { transaction })
+      const ltuid = String(account.ltuid)
+      const setting = await AutoSignSettingDB.findOne({ where: { ltuid, game }, transaction })
+      if ((setting?.enabled ?? false) === enabled) {
+        unchanged.push(ltuid)
+        continue
+      }
+      await AutoSignSettingDB.upsert({ ltuid, game, enabled }, { transaction })
+      changed.push(ltuid)
     }
+    return { changed, unchanged }
   })
-  return accounts.map(account => String(account.ltuid))
 }
 
 /** 为一个角色执行签到，手动成功时提示缺少绑定设备；自动任务遇到当天任意记录即跳过。
