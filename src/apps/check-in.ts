@@ -1,5 +1,14 @@
-import { getSignStatus, runAutoSign, setAutoSign, signUser } from '../lib/check-in.js'
+import {
+  gameNames,
+  getSignStatus,
+  runAutoSign,
+  setAutoSign,
+  signUnsigned,
+  signUser,
+  unboundDeviceHint,
+} from '../lib/check-in.js'
 import { getAccounts } from '../lib/accounts.js'
+import type { Game } from '../types/api.js'
 
 export class MhyCheckIn extends plugin {
   /** 注册签到命令及北京时间每日任务。
@@ -13,7 +22,7 @@ export class MhyCheckIn extends plugin {
       priority: -387420490,
       rule: [
         { reg: '^#(原神|星铁|绝区零)?签到$', fnc: 'sign' },
-        { reg: '^#(开启|关闭)(原神|星铁|绝区零)自动签到$', fnc: 'toggle' },
+        { reg: '^#(开启|关闭)(原神|星铁|绝区零)?自动签到$', fnc: 'toggle' },
         { reg: '^#自动签到状态$', fnc: 'status' },
       ],
     })
@@ -25,29 +34,52 @@ export class MhyCheckIn extends plugin {
     }
   }
 
-  /** 切换发送者关联账号的游戏自动签到设置，开启成功时提示缺少绑定设备。
+  /** 切换发送者关联账号的游戏自动签到设置，未指定游戏时作用于三个游戏。
+   * 开启时提示缺少绑定设备，并立即补签当天尚未签到的角色。
    * @returns 是否已处理
    */
   async toggle(): Promise<boolean> {
-    const game = /星铁/.test(this.e.msg) ? 'sr' : /绝区零/.test(this.e.msg) ? 'zzz' : 'gs'
+    const name = this.e.msg.match(/原神|星铁|绝区零/)?.[0]
+    const games: Game[] = name
+      ? [name === '星铁' ? 'sr' : name === '绝区零' ? 'zzz' : 'gs']
+      : ['gs', 'sr', 'zzz']
     const enabled = this.e.msg.includes('开启')
+    const state = enabled ? '开启' : '关闭'
     try {
       const userId = String(this.e.mainUserId || this.e.originalUserId || this.e.user_id)
-      const { changed, unchanged } = await setAutoSign(userId, game, enabled)
-      const state = enabled ? '开启' : '关闭'
       const lines: string[] = []
-      if (changed.length) lines.push(`自动签到已${state}，米游社账号：${changed.join('、')}。`)
-      if (unchanged.length)
-        lines.push(`自动签到已经${state}了，米游社账号：${unchanged.join('、')}。`)
+      const ids = new Set<string>()
+      const gameIds = new Map<Game, string[]>()
+      for (const game of games) {
+        const { changed, unchanged } = await setAutoSign(userId, game, enabled)
+        if (changed.length)
+          lines.push(`${gameNames[game]}自动签到已${state}，米游社账号：${changed.join('、')}。`)
+        if (unchanged.length)
+          lines.push(
+            `${gameNames[game]}自动签到已经${state}了，米游社账号：${unchanged.join('、')}。`,
+          )
+        gameIds.set(game, [...changed, ...unchanged])
+        for (const id of [...changed, ...unchanged]) ids.add(id)
+      }
+      if (!lines.length) {
+        await this.reply(
+          name ? `没有绑定${name}角色的米游社账号，请先发送 #扫码登录` : '请先发送 #扫码登录',
+        )
+        return true
+      }
       lines.push('每天北京时间 00:02 执行，失败后需手动签到。')
-      let message = lines.join('\n')
       if (enabled) {
         for (const account of await getAccounts(userId)) {
-          if ([...changed, ...unchanged].includes(String(account.ltuid)) && !account.bound_device)
-            message += `\n米游社账号 ${account.ltuid} 尚未绑定设备，签到可能不稳定，建议发送 #绑定设备帮助 完成绑定。`
+          if (ids.has(String(account.ltuid)) && !account.bound_device)
+            lines.push(unboundDeviceHint(String(account.ltuid)))
         }
       }
-      await this.reply(message)
+      await this.reply(lines.join('\n'))
+      if (!enabled) return true
+      const results: string[] = []
+      for (const [game, gameLtuids] of gameIds)
+        results.push(...(await signUnsigned(gameLtuids, game)))
+      if (results.length) await this.reply(['今天尚未签到的角色已补签：', ...results].join('\n'))
     } catch (error) {
       await this.reply(error instanceof Error ? error.message : '设置失败')
     }

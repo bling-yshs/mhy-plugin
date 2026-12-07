@@ -178,7 +178,7 @@ export async function exchangeCookieBySToken(login, device = createDevice(), sig
 export async function refreshUserCookies(userId) {
     const accounts = await getAccounts(userId);
     if (!accounts.length)
-        return ['请先发送 #扫码登录 绑定米游社账号'];
+        return ['请先发送 #扫码登录'];
     const results = [];
     for (const account of accounts) {
         const accountId = String(account.ltuid);
