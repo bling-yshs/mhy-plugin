@@ -36,6 +36,8 @@ export declare class MysUserDB extends BaseModel {
     mid: string | null;
     login_device: string | null;
     bound_device: string | null;
+    /** 凭据是否可用；SToken 确认无法兑换新 CK 时为 false，重新登录或刷新成功后恢复。 */
+    ck_valid: boolean;
     uids: Uids;
     /** 查找账号或创建未持久化对象。
      * @param ltuid 米游社账号

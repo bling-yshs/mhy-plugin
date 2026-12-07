@@ -39,7 +39,7 @@ export declare function signUser(userId: string, game: Game): Promise<string[]>;
  * @returns 实际执行签到的角色结果
  */
 export declare function signUnsigned(ltuids: string[], game: Game): Promise<string[]>;
-/** 执行每日自动签到，连续三天失败关闭开关，逐角色隔离错误且不重试。
+/** 执行每日自动签到，跳过凭据已失效的账号，逐角色隔离错误且不重试。
  * @returns 执行完成
  */
 export declare function runAutoSign(): Promise<void>;

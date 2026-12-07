@@ -95,6 +95,7 @@ export async function saveLogin(
       mid: login.mid,
       stoken: login.stoken,
       ck: login.cookie,
+      ck_valid: true,
       type: 'mys',
       device: account.device || login.device.device_id,
       login_device: JSON.stringify(login.device),

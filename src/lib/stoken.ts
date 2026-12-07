@@ -31,6 +31,11 @@ const refreshing = new Map<string, Promise<void>>()
 const autoRefreshCooldown = new Map<string, number>()
 const AUTO_REFRESH_COOLDOWN_MS = 10 * 60 * 1000
 
+/** 凭据确定无法兑换新 CK：缺少 SToken 等必要凭据，或通行证接口返回业务错误码。
+ * 网络、HTTP 状态和响应格式异常不属于此类。
+ */
+export class CredentialExpiredError extends Error {}
+
 /** 请求凭据接口并校验 HTTP、业务状态及响应数据。
  * @param url 米游社接口地址
  * @param init 请求参数
@@ -53,8 +58,9 @@ async function requestToken<T = TokenData>(
     retcode: number
     data?: T | null
   }
-  if (payload.retcode !== 0 || !payload.data)
-    throw new Error(`${label}失败：返回码 ${payload.retcode}，请尝试重新扫码登录`)
+  if (payload.retcode !== 0)
+    throw new CredentialExpiredError(`${label}失败：返回码 ${payload.retcode}，请尝试重新扫码登录`)
+  if (!payload.data) throw new Error(`${label}失败：响应缺少数据`)
   return payload.data
 }
 
@@ -193,7 +199,7 @@ export async function exchangeCookieBySToken(
       `ltuid=${accountId}`,
     ].join('; ')
   }
-  if (!login.ltoken) throw new Error('账号缺少 MID 和 LToken，请重新扫码登录')
+  if (!login.ltoken) throw new CredentialExpiredError('账号缺少 MID 和 LToken，请重新扫码登录')
   const query = new URLSearchParams({ game_biz: 'hk4e_cn', uid: accountId, stoken: login.stoken })
   const data = await requestToken(
     `${COOKIE_BY_STOKEN_URL}?${query}`,
@@ -238,6 +244,7 @@ export async function refreshUserCookies(userId: string): Promise<string[]> {
 }
 
 /** 用账号保存的 SToken 兑换新 CK 并写回数据库；同一账号并发调用共用一次兑换。
+ * 成功时恢复凭据有效标识；凭据确定失效时，若账号凭据在此期间未变更则标记为失效。
  * @param accountId 米游社账号 ID
  * @param userId 发起刷新的主用户 ID，传入时校验该用户仍绑定此账号
  * @returns 刷新完成
@@ -248,16 +255,22 @@ export async function refreshAccountCookie(accountId: string, userId?: string): 
   const task = (async () => {
     const account = await MysUserDB.findByPk(accountId)
     if (!account) throw new Error('账号不存在，请重新扫码登录')
-    if (!account.stoken) throw new Error('缺少 stoken，请重新扫码登录')
-    const ck = await exchangeCookieBySToken(
-      {
-        accountId,
-        stoken: account.stoken,
-        mid: account.mid,
-        ltoken: cookieValue(account.ck || '', 'ltoken'),
-      },
-      parseDevice(account.login_device),
-    )
+    let ck: string
+    try {
+      if (!account.stoken) throw new CredentialExpiredError('缺少 stoken，请重新扫码登录')
+      ck = await exchangeCookieBySToken(
+        {
+          accountId,
+          stoken: account.stoken,
+          mid: account.mid,
+          ltoken: cookieValue(account.ck || '', 'ltoken'),
+        },
+        parseDevice(account.login_device),
+      )
+    } catch (error) {
+      if (error instanceof CredentialExpiredError) await markCookieInvalid(account, error.message)
+      throw error
+    }
     await writeTransaction(async (transaction) => {
       const current = await MysUserDB.findByPk(accountId, { transaction })
       const user = userId ? await UserDB.findByPk(userId, { transaction }) : undefined
@@ -269,7 +282,7 @@ export async function refreshAccountCookie(accountId: string, userId?: string): 
         current.ck !== account.ck
       )
         throw new Error('账号绑定或凭据已变更，请重新执行刷新')
-      await current.update({ ck }, { transaction, fields: ['ck'] })
+      await current.update({ ck, ck_valid: true }, { transaction, fields: ['ck', 'ck_valid'] })
     })
     await notifyAccountChange({ accountId, userIds: await accountUsers(accountId) })
   })()
@@ -281,12 +294,35 @@ export async function refreshAccountCookie(accountId: string, userId?: string): 
   }
 }
 
-/** 接口返回登录失效时自动刷新 CK，失败后进入冷却期。
+/** 将账号标记为凭据失效；账号的 SToken 或 CK 在刷新期间已变更（如重新扫码）时不写入。
+ * @param account 发起刷新时读取的账号
+ * @param reason 失效原因
+ * @returns 写入完成
+ */
+async function markCookieInvalid(account: MysUserDB, reason: string): Promise<void> {
+  const [count] = await writeTransaction((transaction) =>
+    MysUserDB.update(
+      { ck_valid: false },
+      {
+        where: { ltuid: account.ltuid, stoken: account.stoken, ck: account.ck, ck_valid: true },
+        transaction,
+      },
+    ),
+  )
+  if (count)
+    (globalThis.logger || console).mark?.(
+      `[mhy-plugin] 账号 ${account.ltuid} 凭据已失效，等待重新扫码登录：${reason}`,
+    )
+}
+
+/** 接口返回登录失效时自动刷新 CK，失败后进入冷却期；已标记凭据失效的账号不再尝试。
  * @param accountId 米游社账号 ID
  * @returns 是否刷新成功
  */
 export async function autoRefreshAccountCookie(accountId: string): Promise<boolean> {
   if ((autoRefreshCooldown.get(accountId) || 0) > Date.now()) return false
+  const account = await MysUserDB.findByPk(accountId, { attributes: ['ck_valid'] })
+  if (account && !account.ck_valid) return false
   try {
     await refreshAccountCookie(accountId)
     autoRefreshCooldown.delete(accountId)

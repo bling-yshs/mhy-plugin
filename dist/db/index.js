@@ -61,8 +61,10 @@ export class MysUserDB extends BaseModel {
     async saveDB(mys) {
         if (!mys.ck || !mys.device || !mys.db)
             return false;
-        this.set({ ck: mys.ck, type: mys.type, device: mys.device, uids: mys.uids });
-        await this.save({ fields: ['ltuid', 'ck', 'type', 'device', 'uids'] });
+        // 旧模型保存不一定是换绑 CK，只有 CK 变化时才恢复有效标识。
+        const ck_valid = this.ck === mys.ck ? this.ck_valid : true;
+        this.set({ ck: mys.ck, type: mys.type, device: mys.device, uids: mys.uids, ck_valid });
+        await this.save({ fields: ['ltuid', 'ck', 'type', 'device', 'uids', 'ck_valid'] });
     }
 }
 export class UserDB extends BaseModel {
@@ -140,6 +142,7 @@ BaseModel.initDB(MysUserDB, {
     mid: DataTypes.STRING,
     login_device: DataTypes.TEXT,
     bound_device: DataTypes.TEXT,
+    ck_valid: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     uids: {
         type: DataTypes.STRING,
         /** 获取账号游戏 UID。
