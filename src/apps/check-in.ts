@@ -33,11 +33,17 @@ export class MhyCheckIn extends plugin {
     const enabled = this.e.msg.includes('开启')
     try {
       const userId = String(this.e.mainUserId || this.e.originalUserId || this.e.user_id)
-      const ids = await setAutoSign(userId, game, enabled)
-      let message = `自动签到已${enabled ? '开启' : '关闭'}，米游社账号：${ids.join('、')}。\n每天北京时间 00:02 执行，失败后需手动签到。`
+      const { changed, unchanged } = await setAutoSign(userId, game, enabled)
+      const state = enabled ? '开启' : '关闭'
+      const lines: string[] = []
+      if (changed.length) lines.push(`自动签到已${state}，米游社账号：${changed.join('、')}。`)
+      if (unchanged.length)
+        lines.push(`自动签到已经${state}了，米游社账号：${unchanged.join('、')}。`)
+      lines.push('每天北京时间 00:02 执行，失败后需手动签到。')
+      let message = lines.join('\n')
       if (enabled) {
         for (const account of await getAccounts(userId)) {
-          if (ids.includes(String(account.ltuid)) && !account.bound_device)
+          if ([...changed, ...unchanged].includes(String(account.ltuid)) && !account.bound_device)
             message += `\n米游社账号 ${account.ltuid} 尚未绑定设备，签到可能不稳定，建议发送 #绑定设备帮助 完成绑定。`
         }
       }
