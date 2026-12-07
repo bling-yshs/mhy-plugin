@@ -1,4 +1,12 @@
-import { gameNames, getSignStatus, runAutoSign, setAutoSign, signUser } from '../lib/check-in.js'
+import {
+  gameNames,
+  getSignStatus,
+  runAutoSign,
+  setAutoSign,
+  signUnsigned,
+  signUser,
+  unboundDeviceHint,
+} from '../lib/check-in.js'
 import { getAccounts } from '../lib/accounts.js'
 import type { Game } from '../types/api.js'
 
@@ -26,7 +34,8 @@ export class MhyCheckIn extends plugin {
     }
   }
 
-  /** 切换发送者关联账号的游戏自动签到设置，未指定游戏时作用于三个游戏，开启成功时提示缺少绑定设备。
+  /** 切换发送者关联账号的游戏自动签到设置，未指定游戏时作用于三个游戏。
+   * 开启时提示缺少绑定设备，并立即补签当天尚未签到的角色。
    * @returns 是否已处理
    */
   async toggle(): Promise<boolean> {
@@ -40,6 +49,7 @@ export class MhyCheckIn extends plugin {
       const userId = String(this.e.mainUserId || this.e.originalUserId || this.e.user_id)
       const lines: string[] = []
       const ids = new Set<string>()
+      const gameIds = new Map<Game, string[]>()
       for (const game of games) {
         const { changed, unchanged } = await setAutoSign(userId, game, enabled)
         if (changed.length)
@@ -48,6 +58,7 @@ export class MhyCheckIn extends plugin {
           lines.push(
             `${gameNames[game]}自动签到已经${state}了，米游社账号：${unchanged.join('、')}。`,
           )
+        gameIds.set(game, [...changed, ...unchanged])
         for (const id of [...changed, ...unchanged]) ids.add(id)
       }
       if (!lines.length) {
@@ -60,12 +71,15 @@ export class MhyCheckIn extends plugin {
       if (enabled) {
         for (const account of await getAccounts(userId)) {
           if (ids.has(String(account.ltuid)) && !account.bound_device)
-            lines.push(
-              `米游社账号 ${account.ltuid} 尚未绑定设备，签到可能不稳定，建议发送 #绑定设备帮助 完成绑定。`,
-            )
+            lines.push(unboundDeviceHint(String(account.ltuid)))
         }
       }
       await this.reply(lines.join('\n'))
+      if (!enabled) return true
+      const results: string[] = []
+      for (const [game, gameLtuids] of gameIds)
+        results.push(...(await signUnsigned(gameLtuids, game)))
+      if (results.length) await this.reply(['今天尚未签到的角色已补签：', ...results].join('\n'))
     } catch (error) {
       await this.reply(error instanceof Error ? error.message : '设置失败')
     }

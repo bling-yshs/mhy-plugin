@@ -38,7 +38,7 @@ export async function setAutoSign(
   })
 }
 
-/** 为一个角色执行签到，手动成功时提示缺少绑定设备；自动任务遇到当天任意记录即跳过。
+/** 为一个角色执行签到；自动任务遇到当天任意记录即跳过，手动触发可重试当天记录。
  * @param ltuid 米游社账号 ID
  * @param game 游戏
  * @param uid 游戏角色 UID
@@ -111,8 +111,6 @@ export async function signRole(ltuid: string, game: Game, uid: string, manual: b
         result.reward_error = error instanceof Error ? error.message : String(error)
         message += `（奖励信息获取失败：${result.reward_error}）`
       }
-      if (manual && !account.bound_device)
-        message += `\n米游社账号 ${ltuid} 尚未绑定设备，签到可能不稳定，建议发送 #绑定设备帮助 完成绑定。`
     } catch (error) {
       record.status = 'failed'
       result.error = error instanceof Error ? error.message : String(error)
@@ -126,22 +124,58 @@ export async function signRole(ltuid: string, game: Game, uid: string, manual: b
   }
 }
 
-/** 为发送者全部绑定账号的指定游戏角色手动签到。
+/** 未绑定设备时的签到提示。
+ * @param ltuid 米游社账号 ID
+ * @returns 提示文本
+ */
+export function unboundDeviceHint(ltuid: string): string {
+  return `米游社账号 ${ltuid} 尚未绑定设备，签到可能不稳定，建议发送 #绑定设备帮助 完成绑定。`
+}
+
+/** 为发送者全部绑定账号的指定游戏角色手动签到，未绑定设备的账号附带一次提示。
  * @param userId 发送者 ID
  * @param game 游戏
  * @returns 每个角色的签到结果
  */
 export async function signUser(userId: string, game: Game): Promise<string[]> {
   const messages: string[] = []
+  const hints: string[] = []
   const seen = new Set<string>()
   for (const account of await getAccounts(userId)) {
-    for (const uid of account.uids[game] || []) {
-      if (seen.has(uid)) continue
+    const uids = (account.uids[game] || []).filter(uid => !seen.has(uid))
+    for (const uid of uids) {
       seen.add(uid)
       messages.push(await signRole(String(account.ltuid), game, uid, true))
     }
+    if (uids.length && !account.bound_device) hints.push(unboundDeviceHint(String(account.ltuid)))
   }
-  return messages.length ? messages : [`没有绑定${gameNames[game]}角色的米游社账号，请先发送 #扫码登录`]
+  return messages.length
+    ? [...messages, ...hints]
+    : [`没有绑定${gameNames[game]}角色的米游社账号，请先发送 #扫码登录`]
+}
+
+/** 为指定账号的游戏角色补签当天尚未成功的签到，当天已有成功或已签到记录的角色不再请求。
+ * @param ltuids 米游社账号 ID
+ * @param game 游戏
+ * @returns 实际执行签到的角色结果
+ */
+export async function signUnsigned(ltuids: string[], game: Game): Promise<string[]> {
+  const messages: string[] = []
+  const seen = new Set<string>()
+  const date = dayjs().format('YYYY-MM-DD')
+  for (const ltuid of ltuids) {
+    const account = await MysUserDB.findByPk(ltuid)
+    for (const uid of account?.uids[game] || []) {
+      if (seen.has(uid)) continue
+      seen.add(uid)
+      const record = await SignRecordDB.findOne({
+        where: { game, region: getServer(uid, game), uid, sign_date: date },
+      })
+      if (record && ['success', 'already_signed'].includes(record.status)) continue
+      messages.push(await signRole(ltuid, game, uid, true))
+    }
+  }
+  return messages
 }
 
 /** 连续三个自然日的记录全部失败时关闭账号对应游戏的自动签到。
