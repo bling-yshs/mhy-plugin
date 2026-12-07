@@ -33,7 +33,7 @@ export declare function unboundDeviceHint(ltuid: string): string;
  * @returns 每个角色的签到结果
  */
 export declare function signUser(userId: string, game: Game): Promise<string[]>;
-/** 为指定账号的游戏角色补签当天尚未成功的签到，当天已有成功或已签到记录的角色不再请求。
+/** 为指定账号中当天尚未签到成功的游戏角色签到，当天已有成功或已签到记录的角色不再请求。
  * @param ltuids 米游社账号 ID
  * @param game 游戏
  * @returns 实际执行签到的角色结果

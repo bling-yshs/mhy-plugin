@@ -4,7 +4,7 @@ export declare class MhyCheckIn extends plugin {
      */
     constructor();
     /** 切换发送者关联账号的游戏自动签到设置，未指定游戏时作用于三个游戏。
-     * 开启时提示缺少绑定设备，并立即补签当天尚未签到的角色。
+     * 开启时提示缺少绑定设备，并立即为当天尚未签到的角色签到。
      * @returns 是否已处理
      */
     toggle(): Promise<boolean>;
