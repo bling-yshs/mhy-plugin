@@ -86,7 +86,7 @@ export async function signRole(ltuid: string, game: Game, uid: string, manual: b
           message = '今天已签到'
           days += 1
         } else {
-          if (sign.retcode !== 0) throw new Error(sign.message || `签到失败：${sign.retcode}`)
+          if (sign.retcode !== 0) throw new Error(sign.message || `米游社返回 ${sign.retcode}`)
           const data = sign.data
           const risk = data?.gt_result
           if (risk && typeof risk === 'object' && !Array.isArray(risk) && (risk.challenge || risk.gt || Number(risk.risk_code || 0) !== 0))
@@ -154,7 +154,7 @@ export async function signUser(userId: string, game: Game): Promise<string[]> {
     : [`没有绑定${gameNames[game]}角色的米游社账号，请先发送 #扫码登录`]
 }
 
-/** 为指定账号的游戏角色补签当天尚未成功的签到，当天已有成功或已签到记录的角色不再请求。
+/** 为指定账号中当天尚未签到成功的游戏角色签到，当天已有成功或已签到记录的角色不再请求。
  * @param ltuids 米游社账号 ID
  * @param game 游戏
  * @returns 实际执行签到的角色结果

@@ -35,7 +35,7 @@ export class MhyCheckIn extends plugin {
   }
 
   /** 切换发送者关联账号的游戏自动签到设置，未指定游戏时作用于三个游戏。
-   * 开启时提示缺少绑定设备，并立即补签当天尚未签到的角色。
+   * 开启时提示缺少绑定设备，并立即为当天尚未签到的角色签到。
    * @returns 是否已处理
    */
   async toggle(): Promise<boolean> {
@@ -53,7 +53,7 @@ export class MhyCheckIn extends plugin {
       for (const game of games) {
         const { changed, unchanged } = await setAutoSign(userId, game, enabled)
         if (changed.length)
-          lines.push(`${gameNames[game]}自动签到已${state}，米游社账号：${changed.join('、')}。`)
+          lines.push(`${gameNames[game]}自动签到${state}成功，米游社账号：${changed.join('、')}。`)
         if (unchanged.length)
           lines.push(
             `${gameNames[game]}自动签到已经${state}了，米游社账号：${unchanged.join('、')}。`,
@@ -67,8 +67,8 @@ export class MhyCheckIn extends plugin {
         )
         return true
       }
-      lines.push('每天北京时间 00:02 执行，失败后需手动签到。')
       if (enabled) {
+        lines.push('每天北京时间 00:02 执行，失败后需手动签到。')
         for (const account of await getAccounts(userId)) {
           if (ids.has(String(account.ltuid)) && !account.bound_device)
             lines.push(unboundDeviceHint(String(account.ltuid)))
@@ -79,7 +79,7 @@ export class MhyCheckIn extends plugin {
       const results: string[] = []
       for (const [game, gameLtuids] of gameIds)
         results.push(...(await signUnsigned(gameLtuids, game)))
-      if (results.length) await this.reply(['今天尚未签到的角色已补签：', ...results].join('\n'))
+      if (results.length) await this.reply(['今天的签到结果：', ...results].join('\n'))
     } catch (error) {
       await this.reply(error instanceof Error ? error.message : '设置失败')
     }
