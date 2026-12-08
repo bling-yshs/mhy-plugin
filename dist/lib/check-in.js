@@ -89,7 +89,7 @@ async function signRole(ltuid, game, uid, region, manual) {
             return SignRecordDB.create({ ...where, ltuid, status: 'running' }, { transaction });
         });
         if (!record)
-            return `${label}：今天已执行自动签到`;
+            return `${label}：今日已执行自动签到`;
         const result = {};
         let message = '';
         try {
@@ -106,14 +106,14 @@ async function signRole(ltuid, game, uid, region, manual) {
             let days = info.data.total_sign_day;
             if (info.data.is_sign) {
                 record.status = 'already_signed';
-                message = '今天已签到';
+                message = '今日已签到';
             }
             else {
                 const sign = await request('bbs_sign', context, {});
                 result.sign = sign;
                 if (sign.retcode === -5003) {
                     record.status = 'already_signed';
-                    message = '今天已签到';
+                    message = '今日已签到';
                     days += 1;
                 }
                 else {
@@ -277,7 +277,7 @@ export async function checkIn(userId, mode, autoSign) {
 }
 const statusView = {
     success: { cls: 'ok', text: '签到成功' },
-    already_signed: { cls: 'done', text: '今天已签到' },
+    already_signed: { cls: 'done', text: '今日已签到' },
     failed: { cls: 'fail', text: '签到失败' },
     running: { cls: 'off', text: '签到中' },
     none: { cls: 'off', text: '未签到' },
@@ -319,7 +319,7 @@ export async function renderCheckIn(report, title) {
                     note: role.status === 'failed'
                         ? role.error || '签到失败'
                         : role.status === 'none'
-                            ? '今天还没有签到'
+                            ? '今日还没有签到'
                             : role.status === 'running'
                                 ? '签到正在执行'
                                 : award
