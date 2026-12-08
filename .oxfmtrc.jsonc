@@ -15,6 +15,7 @@
     "package.json",
     "package.json5",
     "*.md",
+    "resources/**/*.html",
     ".trellis/**",
     "agent-knowledge/**"
   ],

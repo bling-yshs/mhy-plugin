@@ -3,6 +3,8 @@ export type JsonValue = string | number | boolean | null | JsonValue[] | {
     [key: string]: JsonValue | undefined;
 };
 export type Game = 'gs' | 'sr' | 'zzz';
+/** 支持签到的游戏，崩坏3 只用于签到。 */
+export type SignGame = Game | 'bh3';
 export type ApiResponse<T = Record<string, JsonValue>> = {
     retcode: number;
     message: string;
@@ -28,7 +30,7 @@ export type GameRole = {
     [key: string]: JsonValue | undefined;
 };
 export type RequestContext = {
-    game: Game;
+    game: SignGame;
     uid: string;
     server?: string;
     accountId?: string;
@@ -50,6 +52,12 @@ export interface Operations {
     bbs_sign: {
         params: Record<string, never>;
         data: Record<string, JsonValue>;
+    };
+    bh3Roles: {
+        params: Record<string, never>;
+        data: {
+            list?: GameRole[];
+        };
     };
     index: {
         params: {

@@ -40,6 +40,7 @@ const core = new Set([
   'buddy',
   'getFp',
   'zzzUser',
+  'bh3Roles',
 ])
 const fingerprints = new Map<string, { device: Device; expires: number }>()
 
@@ -121,10 +122,12 @@ export async function execute(
 ): Promise<ApiResponse<any>> {
   const result = await executeOnce(operation, context, params, probe)
   if (!isLoginExpired(result)) return result
-  const server = context.server || getServer(String(context.uid), context.game)
-  if (!/cn_|_cn/.test(server)) return result
+  if (context.game !== 'bh3') {
+    const server = context.server || getServer(String(context.uid), context.game)
+    if (!/cn_|_cn/.test(server)) return result
+  }
   let accountId = String(context.accountId || accountIdFromCookie(context.cookie) || '')
-  if (!accountId && context.userId && !context.cookie)
+  if (!accountId && context.userId && !context.cookie && context.game !== 'bh3')
     accountId = String((await resolveAccount(context.userId, context.game))?.ltuid || '')
   if (!accountId) return result
   const { autoRefreshAccountCookie } = await import('./stoken.js')
@@ -149,8 +152,9 @@ async function executeOnce(
   if (!core.has(op)) throw new Error(`尚未接管接口：${operation}`)
   const game = context.game
   const uid = String(context.uid)
-  const server = context.server || getServer(uid, game)
-  const cn = /cn_|_cn/.test(server)
+  // 崩坏3 只支持国服签到，服务器由角色列表提供，无法从 UID 推出。
+  const server = context.server || (game === 'bh3' ? '' : getServer(uid, game))
+  const cn = game === 'bh3' || /cn_|_cn/.test(server)
   const isSign = ['bbs_sign_info', 'bbs_sign_home', 'bbs_sign'].includes(op)
   if (isSign && !cn) throw new Error('当前签到仅支持国服')
   const suppliedId = accountIdFromCookie(context.cookie)
@@ -160,7 +164,7 @@ async function executeOnce(
     context.accountId || suppliedId
       ? await MysUserDB.findByPk(context.accountId || suppliedId)
       : undefined
-  if (!account && context.userId && !context.cookie)
+  if (!account && context.userId && !context.cookie && game !== 'bh3')
     account = await resolveAccount(context.userId, game)
   const cookie = account?.ck || context.cookie
   if (!cookie) throw new Error('请先绑定米游社账号')
@@ -333,8 +337,18 @@ async function executeOnce(
     query.set('region', server)
     query.set('game_uid', uid)
   }
+  if (op === 'bh3Roles') {
+    url = 'https://api-takumi.mihoyo.com/binding/api/getUserGameRolesByCookie'
+    for (const key of [...query.keys()]) query.delete(key)
+    query.set('game_biz', 'bh3_cn')
+  }
   if (isSign) {
-    const actId = { gs: 'e202311201442471', sr: 'e202304121516551', zzz: 'e202406242138391' }[game]
+    const actId = {
+      gs: 'e202311201442471',
+      sr: 'e202304121516551',
+      zzz: 'e202406242138391',
+      bh3: 'e202306201626331',
+    }[game]
     const action = op === 'bbs_sign' ? 'sign' : op === 'bbs_sign_info' ? 'info' : 'home'
     url = `https://api-takumi.mihoyo.com/event/luna/${action}`
     for (const key of [...query.keys()]) query.delete(key)
@@ -393,7 +407,7 @@ async function executeOnce(
     headers.set('Origin', 'https://act.mihoyo.com')
     headers.set('Referer', 'https://act.mihoyo.com')
     headers.set('X-Requested-With', 'com.mihoyo.hyperion')
-    if (game !== 'sr') headers.set('x-rpc-signgame', game === 'gs' ? 'hk4e' : 'zzz')
+    if (game === 'gs' || game === 'zzz') headers.set('x-rpc-signgame', game === 'gs' ? 'hk4e' : 'zzz')
   }
   if (body) headers.set('Content-Type', 'application/json')
   const signal = context.signal
