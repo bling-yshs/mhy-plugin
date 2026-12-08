@@ -9,6 +9,7 @@ import {
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { migrateDatabase } from './migrations.js'
+import type { SignGame } from '../types/api.js'
 
 // 测试可显式指定数据库，正常启动沿用云崽配置。
 const configUrl = new URL('../../../../lib/config/config.js', import.meta.url)
@@ -157,12 +158,12 @@ CommissionReminderSettingDB.init(
 
 export class AutoSignSettingDB extends Model {
   declare ltuid: string
-  declare game: 'gs' | 'sr' | 'zzz'
+  declare game: SignGame
   declare enabled: boolean
 }
 export class SignRecordDB extends Model {
   declare ltuid: string
-  declare game: 'gs' | 'sr' | 'zzz'
+  declare game: SignGame
   declare region: string
   declare uid: string
   declare sign_date: string

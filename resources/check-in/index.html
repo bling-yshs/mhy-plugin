@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        width: 540px;
+        font-family: 'HarmonyOS Sans SC', 'MiSans', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+        color: #1f2330;
+        background: #f7f8fb;
+      }
+      .gs {
+        --accent: #c9a05a;
+        --accent-soft: #f6ecd9;
+        --accent-deep: #8a6428;
+      }
+      .sr {
+        --accent: #7b6fd6;
+        --accent-soft: #ebe8fb;
+        --accent-deep: #4d42a3;
+      }
+      .zzz {
+        --accent: #9bc43a;
+        --accent-soft: #eef6dc;
+        --accent-deep: #5d7d12;
+      }
+      .bh3 {
+        --accent: #4aa8d8;
+        --accent-soft: #e2f2fa;
+        --accent-deep: #1f6f99;
+      }
+
+      #container {
+        width: 540px;
+        background: linear-gradient(180deg, #eef1f7 0%, #f7f8fb 360px);
+        padding-bottom: 28px;
+      }
+      .hero {
+        padding: 36px 32px 72px;
+        color: #fff;
+        background:
+          radial-gradient(circle at 88% 10%, rgba(255, 255, 255, 0.22) 0 70px, transparent 71px),
+          radial-gradient(circle at 96% 62%, rgba(255, 255, 255, 0.12) 0 40px, transparent 41px),
+          linear-gradient(135deg, #2f3a5a, #56688f);
+      }
+      .eyebrow {
+        font-size: 15px;
+        letter-spacing: 4px;
+        opacity: 0.8;
+      }
+      .hero h1 {
+        font-size: 38px;
+        font-weight: 800;
+        margin-top: 6px;
+        letter-spacing: 2px;
+      }
+      .meta {
+        margin-top: 12px;
+        font-size: 15px;
+        display: flex;
+        gap: 12px;
+      }
+      .meta span {
+        background: rgba(255, 255, 255, 0.18);
+        padding: 4px 12px;
+        border-radius: 999px;
+      }
+
+      .body {
+        margin-top: -44px;
+        padding: 0 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        position: relative;
+      }
+      .card {
+        background: #fff;
+        border-radius: 22px;
+        box-shadow: 0 6px 24px rgba(40, 50, 80, 0.08);
+        overflow: hidden;
+      }
+
+      .summary {
+        display: flex;
+        padding: 18px 10px;
+        text-align: center;
+      }
+      .summary div {
+        flex: 1;
+      }
+      .summary div + div {
+        border-left: 1px solid #eef0f4;
+      }
+      .summary b {
+        display: block;
+        font-size: 30px;
+        font-weight: 800;
+      }
+      .summary span {
+        font-size: 13px;
+        color: #8a90a0;
+      }
+      .summary .ok b {
+        color: #1d8a55;
+      }
+      .summary .done b {
+        color: #2c6fd1;
+      }
+      .summary .fail b {
+        color: #d23f3f;
+      }
+
+      .game-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 22px;
+        background: linear-gradient(90deg, var(--accent-soft), #fff 80%);
+      }
+      .game-icon {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        box-shadow: 0 2px 6px rgba(40, 50, 80, 0.18);
+      }
+      .name {
+        font-size: 20px;
+        font-weight: 800;
+        color: var(--accent-deep);
+      }
+      .count {
+        margin-left: auto;
+        font-size: 13px;
+        color: #8a90a0;
+      }
+      .empty .game-head {
+        background: #f6f7fa;
+      }
+      .empty .name {
+        color: #a3a8b6;
+      }
+      .empty .game-icon {
+        filter: grayscale(1);
+        opacity: 0.5;
+      }
+
+      .auto {
+        margin-left: 10px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 13px;
+        color: #8a90a0;
+      }
+      .switch {
+        width: 34px;
+        height: 20px;
+        border-radius: 999px;
+        background: #d4d8e1;
+        position: relative;
+      }
+      .switch::after {
+        content: '';
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+      }
+      .auto.on,
+      .auto.partial {
+        font-weight: 700;
+      }
+      .auto.on {
+        color: #1d8a55;
+      }
+      .auto.on .switch {
+        background: #34c47c;
+      }
+      .auto.on .switch::after {
+        left: 16px;
+      }
+      .auto.partial {
+        color: #c08414;
+      }
+      .auto.partial .switch {
+        background: #f0b429;
+      }
+      .auto.partial .switch::after {
+        left: 9px;
+      }
+
+      .role {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 16px 22px;
+        border-top: 1px solid #f0f1f4;
+      }
+      .icon {
+        width: 56px;
+        height: 56px;
+        flex: none;
+        border-radius: 16px;
+        background: var(--accent-soft);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .icon img {
+        width: 46px;
+        height: 46px;
+        object-fit: contain;
+      }
+      .icon svg {
+        width: 40px;
+        height: 40px;
+      }
+      .failed .icon {
+        background: #fde8e8;
+      }
+      .main {
+        flex: 1;
+        min-width: 0;
+      }
+      .uid {
+        font-size: 18px;
+        font-weight: 800;
+      }
+      .tag {
+        display: inline-block;
+        vertical-align: 2px;
+        margin-left: 8px;
+        padding: 1px 7px;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 700;
+        color: #d23f3f;
+        background: #fde8e8;
+        border: 1px solid #f7caca;
+      }
+      .award {
+        font-size: 15px;
+        margin-top: 3px;
+        color: #3b4256;
+      }
+      .award em {
+        font-style: normal;
+        color: #8a90a0;
+        font-size: 13px;
+      }
+      .note {
+        font-size: 13px;
+        margin-top: 4px;
+        color: #8a90a0;
+        line-height: 1.5;
+      }
+      .failed .note,
+      .group-error {
+        color: #b04545;
+      }
+      .group-error {
+        font-size: 13px;
+        line-height: 1.6;
+        padding: 14px 22px;
+        border-top: 1px solid #f0f1f4;
+        white-space: pre-line;
+      }
+      .status {
+        flex: none;
+        font-size: 13px;
+        font-weight: 700;
+        padding: 5px 12px;
+        border-radius: 999px;
+      }
+      .status.ok {
+        color: #1d8a55;
+        background: #e3f6ec;
+      }
+      .status.done {
+        color: #2c6fd1;
+        background: #e5efff;
+      }
+      .status.fail {
+        color: #d23f3f;
+        background: #fde8e8;
+      }
+      .status.off {
+        color: #8a90a0;
+        background: #f0f1f4;
+      }
+
+      .footer {
+        text-align: center;
+        font-size: 12px;
+        color: #a3a8b6;
+        margin-top: 22px;
+        letter-spacing: 1px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="container">
+      <div class="hero">
+        <div class="eyebrow">{{eyebrow}}</div>
+        <h1>{{title}}</h1>
+        <div class="meta"><span>{{date}}</span><span>{{accounts}}</span></div>
+      </div>
+      <div class="body">
+        <div class="card summary">
+          <div class="ok"><b>{{counts.success}}</b><span>签到成功</span></div>
+          <div class="done"><b>{{counts.done}}</b><span>今天已签到</span></div>
+          <div class="fail"><b>{{counts.fail}}</b><span>签到失败</span></div>
+        </div>
+
+        {{each groups group}}
+        <div class="card {{group.game}}{{if group.empty}} empty{{/if}}">
+          <div class="game-head">
+            <img class="game-icon" src="{{group.icon}}" /><span class="name">{{group.name}}</span>
+            <span class="count">{{group.count}}</span>
+            {{if group.auto}}<span class="auto {{group.auto}}">{{group.autoText}}<i class="switch"></i></span>{{/if}}
+          </div>
+          {{each group.roles role}}
+          <div class="role{{if role.failed}} failed{{/if}}">
+            <div class="icon">
+              {{if role.icon}}
+              <img src="{{role.icon}}" />
+              {{else if role.failed}}
+              <svg viewBox="0 0 64 64">
+                <circle cx="32" cy="32" r="22" fill="#e65a5a" />
+                <path d="M32 20v15" stroke="#fff" stroke-width="5" stroke-linecap="round" />
+                <circle cx="32" cy="44" r="3.2" fill="#fff" />
+              </svg>
+              {{else}}
+              <svg viewBox="0 0 64 64">
+                <circle cx="32" cy="32" r="20" fill="none" stroke="#b9bfcc" stroke-width="4" />
+                <path d="M24 32h16" stroke="#b9bfcc" stroke-width="4" stroke-linecap="round" />
+              </svg>
+              {{/if}}
+            </div>
+            <div class="main">
+              <div class="uid">
+                {{role.uid}}{{if role.invalid}}<span class="tag">凭据已失效</span>{{/if}}{{if role.unbound}}<span class="tag">未绑定设备</span>{{/if}}
+              </div>
+              {{if role.award}}
+              <div class="award">
+                {{role.award}}{{if role.days}} <em>· {{role.days}}</em>{{/if}}
+              </div>
+              {{/if}} {{if role.note}}
+              <div class="note">{{role.note}}</div>
+              {{/if}}
+            </div>
+            <span class="status {{role.status.cls}}">{{role.status.text}}</span>
+          </div>
+          {{/each}} {{if group.error}}
+          <div class="group-error">{{group.error}}</div>
+          {{/if}}
+        </div>
+        {{/each}}
+      </div>
+      <div class="footer">mhy-plugin · 每天 00:02 自动签到</div>
+    </div>
+  </body>
+</html>
