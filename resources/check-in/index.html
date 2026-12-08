@@ -151,7 +151,7 @@
       }
 
       .auto {
-        margin-left: 10px;
+        margin-left: auto;
         display: flex;
         align-items: center;
         gap: 6px;
@@ -326,7 +326,7 @@
         <div class="card {{group.game}}{{if group.empty}} empty{{/if}}">
           <div class="game-head">
             <img class="game-icon" src="{{group.icon}}" /><span class="name">{{group.name}}</span>
-            <span class="count">{{group.count}}</span>
+            {{if group.empty}}<span class="count">未绑定角色</span>{{/if}}
             {{if group.auto}}<span class="auto {{group.auto}}">{{group.autoText}}<i class="switch"></i></span>{{/if}}
           </div>
           {{each group.roles role}}

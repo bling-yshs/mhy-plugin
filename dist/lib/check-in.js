@@ -301,7 +301,6 @@ export async function renderCheckIn(report, title) {
             game: group.game,
             name: gameNames[group.game],
             icon: `${iconDir}${group.game}.png`,
-            count: group.roles.length ? `${group.roles.length} 个角色` : '未绑定角色',
             empty: !group.roles.length && !group.error,
             auto: group.roles.length ? group.auto : '',
             autoText: group.auto === 'partial' ? '部分开启' : '自动签到',
