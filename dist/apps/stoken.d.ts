@@ -7,7 +7,7 @@ export declare class MhyStoken extends plugin {
      * @returns 是否处理命令
      */
     refreshCookie(): Promise<boolean>;
-    /** 生成当前原神角色的链接，按命令私聊返回链接或交给 genshin 更新抽卡记录。
+    /** 私聊返回抽卡链接，或在原消息上标记处理进度并发送更新后的全部卡池统计图。
      * @returns 是否处理命令
      */
     updateGacha(): Promise<boolean>;

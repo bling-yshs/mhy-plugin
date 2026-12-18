@@ -51,7 +51,7 @@ export class MhyStoken extends plugin {
         }
         return true;
     }
-    /** 生成当前原神角色的链接，按命令私聊返回链接或交给 genshin 更新抽卡记录。
+    /** 私聊返回抽卡链接，或在原消息上标记处理进度并发送更新后的全部卡池统计图。
      * @returns 是否处理命令
      */
     async updateGacha() {
@@ -68,11 +68,22 @@ export class MhyStoken extends plugin {
         }
         running.add(key);
         let acquired = false;
+        const reaction = { message_id: this.e.message_id, emoji_id: '289' };
+        let reactionAdded = false;
         try {
             acquired = !!(await redis.set(key, '1', { NX: true, EX: 300 }));
             if (!acquired) {
                 await this.reply('请求过快，请五分钟后再试');
                 return true;
+            }
+            if (!isGet && reaction.message_id && this.e.bot?.sendApi) {
+                try {
+                    const result = await this.e.bot.sendApi('set_msg_emoji_like', { ...reaction, set: true });
+                    reactionAdded = result.result !== false;
+                }
+                catch (error) {
+                    logger.warn('[mhy-plugin] 添加抽卡消息表情回应失败', error);
+                }
             }
             const { uid, url } = await getGachaImportUrl(userId);
             if (isGet) {
@@ -81,13 +92,16 @@ export class MhyStoken extends plugin {
             }
             const modelUrl = new URL('../../../genshin/model/gachaLog.js', import.meta.url);
             const { default: GachaLog } = await import(__rewriteRelativeImportExtension(modelUrl.href));
-            await this.reply(`原神 ${uid} 抽卡记录更新中……`);
-            const event = { ...this.e, user_id: userId, uid, msg: url, game: 'gs', isSr: false };
+            const event = { ...this.e, user_id: userId, uid, msg: url, game: 'gs', isSr: false, isAll: true };
+            let data;
             try {
-                await new GachaLog(event).logUrl();
+                data = await new GachaLog(event).logUrl({ quiet: true });
             }
             catch {
                 throw new Error('抽卡记录导入失败，请稍后重试');
+            }
+            if (data && typeof data === 'object') {
+                await this.renderImg('genshin', 'html/gacha/gacha-all-log', data, {});
             }
         }
         catch (error) {
@@ -101,6 +115,14 @@ export class MhyStoken extends plugin {
         }
         finally {
             running.delete(key);
+            if (reactionAdded) {
+                try {
+                    await this.e.bot.sendApi('set_msg_emoji_like', { ...reaction, set: false });
+                }
+                catch (error) {
+                    logger.warn('[mhy-plugin] 移除抽卡消息表情回应失败', error);
+                }
+            }
         }
         return true;
     }

@@ -1,5 +1,6 @@
 {
   "name": "mhy-plugin",
+  "packageManager": "pnpm@12.29.0",
   "type": "module",
   "version": "0.0.1",
   "private": true,
