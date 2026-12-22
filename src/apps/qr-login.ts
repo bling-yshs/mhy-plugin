@@ -61,7 +61,7 @@ export class MhyQrLogin extends plugin {
       signal.throwIfAborted()
       const qrMessage = await this.reply([
         segment.image(image),
-        '请使用米游社 App 扫码并确认，五分钟内有效。',
+        '请使用米游社 App 扫码并确认，两分钟内有效。',
       ])
       const reaction = { message_id: qrMessage?.message_id, emoji_id: '289' }
       let reactionAdded = false
