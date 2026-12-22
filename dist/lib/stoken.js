@@ -180,27 +180,37 @@ export async function exchangeCookieBySToken(login, device = createDevice(), sig
 }
 /** 用发送者已绑定账号的 SToken 兑换 LToken 和 Cookie Token，并刷新兼容缓存。
  * @param userId 发送者的主用户 ID
- * @returns 各账号的刷新结果
+ * @returns 每个米游社账号一行，包含刷新结果和对应的游戏角色 UID
  */
 export async function refreshUserCookies(userId) {
     const accounts = await getAccounts(userId);
     if (!accounts.length)
         return ['请先发送 #扫码登录'];
     const results = [];
+    const gameNames = { gs: '原神', sr: '星铁', zzz: '绝区零' };
     for (const account of accounts) {
         const accountId = String(account.ltuid);
+        let message;
         if (!account.stoken) {
-            results.push(`账号 ${accountId}：缺少 stoken，请重新扫码登录`);
-            continue;
+            message = '缺少 stoken，请重新扫码登录';
         }
-        try {
-            await refreshAccountCookie(accountId, userId);
-            autoRefreshCooldown.delete(accountId);
-            results.push(`账号 ${accountId}：CK 刷新成功`);
+        else {
+            try {
+                await refreshAccountCookie(accountId, userId);
+                autoRefreshCooldown.delete(accountId);
+                message = 'CK 刷新成功';
+            }
+            catch (error) {
+                message = error instanceof Error ? error.message : '刷新失败，请稍后重试';
+            }
         }
-        catch (error) {
-            results.push(`账号 ${accountId}：${error instanceof Error ? error.message : '刷新失败，请稍后重试'}`);
+        const parts = [message];
+        const uids = account.uids;
+        for (const game of ['gs', 'sr', 'zzz']) {
+            for (const uid of uids[game] || [])
+                parts.push(`${gameNames[game]} ${uid}`);
         }
+        results.push(parts.join('，'));
     }
     return results;
 }

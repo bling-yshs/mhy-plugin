@@ -20,7 +20,7 @@ export declare class CredentialExpiredError extends Error {
 export declare function exchangeCookieBySToken(login: STokenLogin, device?: LoginDevice, signal?: AbortSignal): Promise<string>;
 /** 用发送者已绑定账号的 SToken 兑换 LToken 和 Cookie Token，并刷新兼容缓存。
  * @param userId 发送者的主用户 ID
- * @returns 各账号的刷新结果
+ * @returns 每个米游社账号一行，包含刷新结果和对应的游戏角色 UID
  */
 export declare function refreshUserCookies(userId: string): Promise<string[]>;
 /** 用账号保存的 SToken 兑换新 CK 并写回数据库；同一账号并发调用共用一次兑换。
