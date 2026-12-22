@@ -117,17 +117,18 @@ async function queryQrLoginStatus(state, ticket) {
     return postPassport(state, 'app_query_qr_login_status', QUERY_QR_URL, { ticket });
 }
 /** 等待确认并提取已验证的 SToken 响应字段。
- * @param state 请求参数
- * @param ticket 请求参数
- * @param onStatus 请求参数
- * @returns 操作结果
+ * @param state 扫码会话状态
+ * @param ticket 二维码票据
+ * @param onStatus 扫码状态变化回调
+ * @returns 已确认的账号和登录凭据
+ * @throws {QrLoginCancelledError} 二维码已过期
  */
 async function waitForQrConfirmed(state, ticket, onStatus) {
     let previousStatus;
     while (true) {
         const payload = await queryQrLoginStatus(state, ticket);
         if (payload.retcode === -3501) {
-            throw new Error('二维码已经过期，请重新扫码');
+            throw new QrLoginCancelledError('二维码已过期');
         }
         if (payload.retcode === -3505) {
             throw new Error('你在手机上取消了扫码登录');
