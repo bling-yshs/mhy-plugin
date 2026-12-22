@@ -17,7 +17,7 @@ export class MhyQrLogin extends plugin {
       rule: [{ reg: '^#扫码登录$', fnc: 'qrLogin' }],
     })
   }
-  /** 发送登录二维码，过期或等待超时时静默结束，绑定成功后列出角色 UID。
+  /** 发送登录二维码，流程结束后撤回二维码，绑定成功后列出角色 UID。
    * @returns 是否处理
    */
   async qrLogin(): Promise<boolean> {
@@ -84,6 +84,14 @@ export class MhyQrLogin extends plugin {
         result = await waitForLogin(session, updateReaction)
       } finally {
         await updateReaction()
+        if (qrMessage?.message_id != null) {
+          try {
+            const chat = this.e.isGroup ? this.e.group : this.e.friend
+            await chat?.recallMsg(qrMessage.message_id)
+          } catch (error) {
+            logger.warn('[mhy-plugin] 撤回登录二维码失败', error)
+          }
+        }
       }
       const gameNames: Record<string, string> = {
         hk4e_cn: '原神',
