@@ -17,7 +17,7 @@ export class MhyQrLogin extends plugin {
       rule: [{ reg: '^#扫码登录$', fnc: 'qrLogin' }],
     })
   }
-  /** 发送登录二维码，用表情标记等待确认的状态，绑定成功后按游戏列出角色 UID。
+  /** 发送登录二维码，过期或等待超时时静默结束，绑定成功后列出角色 UID。
    * @returns 是否处理
    */
   async qrLogin(): Promise<boolean> {
@@ -98,7 +98,8 @@ export class MhyQrLogin extends plugin {
     } catch (error) {
       if (
         error instanceof QrLoginCancelledError ||
-        session?.controller.signal.reason instanceof QrLoginCancelledError
+        session?.controller.signal.reason instanceof QrLoginCancelledError ||
+        session?.state.signal.reason?.name === 'TimeoutError'
       ) {
         return true
       }
