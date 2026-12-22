@@ -26,7 +26,7 @@ export class MhyQrLogin extends plugin {
         await this.reply('扫码登录已取消');
         return true;
     }
-    /** 发送带触发者 QQ 头像的二维码并保存扫码结果。
+    /** 发送带触发者 QQ 头像的二维码，绑定成功后按游戏列出角色 UID。
      * @returns 是否处理
      */
     async qrLogin() {
@@ -77,7 +77,16 @@ export class MhyQrLogin extends plugin {
                 if (status === 'Scanned')
                     await this.reply('二维码已扫描，请在手机上确认');
             });
-            await this.reply(`米游社账号 ${result.accountId} 绑定成功，共同步 ${result.roles.length} 个游戏角色`);
+            const gameNames = {
+                hk4e_cn: '原神',
+                hkrpg_cn: '星铁',
+                nap_cn: '绝区零',
+            };
+            const lines = ['绑定成功'];
+            for (const role of result.roles) {
+                lines.push(`${gameNames[role.game_biz] ?? role.game_biz} ${role.game_uid}`);
+            }
+            await this.reply(lines.join('\n'));
         }
         catch (error) {
             if (error instanceof QrLoginCancelledError ||
