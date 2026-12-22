@@ -1,4 +1,4 @@
-import { cancelLogin, QrLoginCancelledError, startLogin, waitForLogin, } from '../lib/mihoyo-qr-login.js';
+import { QrLoginCancelledError, startLogin, waitForLogin } from '../lib/mihoyo-qr-login.js';
 const AVATAR_BORDER = 2;
 // 100 像素包含两侧白边。
 const AVATAR_SIZE = 100 - 2 * AVATAR_BORDER;
@@ -12,21 +12,10 @@ export class MhyQrLogin extends plugin {
             dsc: '扫码绑定米游社账号',
             event: 'message',
             priority: 100,
-            rule: [
-                { reg: '^#扫码登录$', fnc: 'qrLogin' },
-                { reg: '^#取消扫码登录$', fnc: 'cancel' },
-            ],
+            rule: [{ reg: '^#扫码登录$', fnc: 'qrLogin' }],
         });
     }
-    /** 取消当前用户扫码。
-     * @returns 是否处理
-     */
-    async cancel() {
-        cancelLogin(String(this.e.mainUserId || this.e.originalUserId || this.e.user_id));
-        await this.reply('扫码登录已取消');
-        return true;
-    }
-    /** 发送带触发者 QQ 头像的二维码，绑定成功后按游戏列出角色 UID。
+    /** 发送登录二维码，用表情标记等待确认的状态，绑定成功后按游戏列出角色 UID。
      * @returns 是否处理
      */
     async qrLogin() {
@@ -69,14 +58,36 @@ export class MhyQrLogin extends plugin {
                 }
             }
             signal.throwIfAborted();
-            await this.reply([
+            const qrMessage = await this.reply([
                 segment.image(image),
-                '请使用米游社 App 扫码并确认，五分钟内有效。发送 #取消扫码登录 可取消。',
+                '请使用米游社 App 扫码并确认，五分钟内有效。',
             ]);
-            const result = await waitForLogin(session, async (status) => {
-                if (status === 'Scanned')
-                    await this.reply('二维码已扫描，请在手机上确认');
-            });
+            const reaction = { message_id: qrMessage?.message_id, emoji_id: '289' };
+            let reactionAdded = false;
+            /** 仅在等待手机确认时给二维码消息添加表情。
+             * @param status 当前扫码状态，省略时清除表情
+             * @returns 表情更新完成后结束
+             */
+            const updateReaction = async (status) => {
+                const set = status === 'Scanned';
+                if (set === reactionAdded || reaction.message_id == null || !this.e.bot?.sendApi)
+                    return;
+                try {
+                    const response = await this.e.bot.sendApi('set_msg_emoji_like', { ...reaction, set });
+                    if (response.result !== false)
+                        reactionAdded = set;
+                }
+                catch (error) {
+                    logger.warn('[mhy-plugin] 更新扫码消息表情回应失败', error);
+                }
+            };
+            let result;
+            try {
+                result = await waitForLogin(session, updateReaction);
+            }
+            finally {
+                await updateReaction();
+            }
             const gameNames = {
                 hk4e_cn: '原神',
                 hkrpg_cn: '星铁',
