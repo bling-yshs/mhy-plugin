@@ -34,7 +34,7 @@ export class MhyDevice extends plugin {
         const user = e.runtime?.user;
         const mysUser = user?.getMysUser(game);
         if (!mysUser?.ck || !mysUser.ltuid) {
-            await e.reply('请先绑定当前游戏账号的米游社Cookie');
+            await e.reply('请先发送 #扫码登录');
             return true;
         }
         const userId = String(e.mainUserId || e.originalUserId || e.user_id);

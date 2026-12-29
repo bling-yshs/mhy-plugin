@@ -12,13 +12,13 @@ export async function getReminderRole(userId) {
     if (!user || !uid)
         throw new Error('请先绑定并启用原神 UID');
     if (!user.ltuids)
-        throw new Error('请先绑定米游社账号的 CK');
+        throw new Error('请先发送 #扫码登录');
     const accounts = await MysUserDB.findAll({
         where: { ltuid: { [Op.in]: user.ltuids.split(',') } },
     });
     const account = accounts.find(account => account.ck && account.uids.gs?.includes(uid));
     if (!account)
-        throw new Error('当前启用原神 UID 尚未绑定本人的米游社账号，请先绑定 CK');
+        throw new Error('请发送 #扫码登录，并使用当前原神 UID 对应的米游社账号扫码');
     return { uid, accountId: String(account.ltuid) };
 }
 /** 每天北京时间 22:00 检查当前 UID，按机器人和群汇总未领奖用户并一次发送。

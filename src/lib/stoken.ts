@@ -59,7 +59,7 @@ async function requestToken<T = TokenData>(
     data?: T | null
   }
   if (payload.retcode !== 0)
-    throw new CredentialExpiredError(`${label}失败：返回码 ${payload.retcode}，请尝试重新扫码登录`)
+    throw new CredentialExpiredError(`${label}失败：返回码 ${payload.retcode}，请重新发送 #扫码登录`)
   if (!payload.data) throw new Error(`${label}失败：响应缺少数据`)
   return payload.data
 }
@@ -129,7 +129,7 @@ async function exchangeToken(
   lifecycleId: string,
   signal?: AbortSignal,
 ): Promise<string> {
-  const label = target === TOKEN_TYPE.ltoken ? '兑换 LToken' : '兑换 Cookie Token'
+  const label = '获取登录信息'
   const body = passportBody({
     dst_token_type: target,
     src_token: { token: login.stoken, token_type: 1 },
@@ -164,7 +164,7 @@ async function exchangeToken(
   )
   const token = data.token
   if (!token?.token || (token.token_type != null && Number(token.token_type) !== target))
-    throw new Error(`${label}失败：响应缺少 V2 凭据，请重新扫码登录`)
+    throw new Error('登录信息不完整，请重新发送 #扫码登录')
   if (data.user_info?.aid != null && String(data.user_info.aid) !== login.accountId)
     throw new Error(`${label}失败：返回的账号与绑定账号不一致`)
   return token.token
@@ -199,7 +199,7 @@ export async function exchangeCookieBySToken(
       `ltuid=${accountId}`,
     ].join('; ')
   }
-  if (!login.ltoken) throw new CredentialExpiredError('账号缺少 MID 和 LToken，请重新扫码登录')
+  if (!login.ltoken) throw new CredentialExpiredError('登录信息不完整，请重新发送 #扫码登录')
   const query = new URLSearchParams({ game_biz: 'hk4e_cn', uid: accountId, stoken: login.stoken })
   const data = await requestToken(
     `${COOKIE_BY_STOKEN_URL}?${query}`,
@@ -210,9 +210,9 @@ export async function exchangeCookieBySToken(
       },
       signal,
     },
-    '获取 cookie_token',
+    '获取登录信息',
   )
-  if (!data.cookie_token) throw new Error('响应缺少 cookie_token，请重新扫码登录')
+  if (!data.cookie_token) throw new Error('登录信息不完整，请重新发送 #扫码登录')
   return `ltoken=${login.ltoken}; ltuid=${accountId}; cookie_token=${data.cookie_token}; account_id=${accountId}`
 }
 
@@ -229,12 +229,12 @@ export async function refreshUserCookies(userId: string): Promise<string[]> {
     const accountId = String(account.ltuid)
     let message: string
     if (!account.stoken) {
-      message = '缺少 stoken，请重新扫码登录'
+      message = '登录信息不完整，请重新发送 #扫码登录'
     } else {
       try {
         await refreshAccountCookie(accountId, userId)
         autoRefreshCooldown.delete(accountId)
-        message = 'CK 刷新成功'
+        message = '登录状态刷新成功'
       } catch (error) {
         message = error instanceof Error ? error.message : '刷新失败，请稍后重试'
       }
@@ -260,10 +260,10 @@ export async function refreshAccountCookie(accountId: string, userId?: string): 
   if (pending) return pending
   const task = (async () => {
     const account = await MysUserDB.findByPk(accountId)
-    if (!account) throw new Error('账号不存在，请重新扫码登录')
+    if (!account) throw new Error('未找到账号，请先发送 #扫码登录')
     let ck: string
     try {
-      if (!account.stoken) throw new CredentialExpiredError('缺少 stoken，请重新扫码登录')
+      if (!account.stoken) throw new CredentialExpiredError('登录信息不完整，请重新发送 #扫码登录')
       ck = await exchangeCookieBySToken(
         {
           accountId,
@@ -287,7 +287,7 @@ export async function refreshAccountCookie(accountId: string, userId?: string): 
         current.mid !== account.mid ||
         current.ck !== account.ck
       )
-        throw new Error('账号绑定或凭据已变更，请重新执行刷新')
+        throw new Error('账号登录信息已变更，请再次刷新')
       await current.update({ ck, ck_valid: true }, { transaction, fields: ['ck', 'ck_valid'] })
     })
     await notifyAccountChange({ accountId, userIds: await accountUsers(accountId) })
@@ -350,7 +350,7 @@ export async function autoRefreshAccountCookie(accountId: string): Promise<boole
 export async function getGachaImportUrl(userId: string): Promise<{ uid: string; url: string }> {
   const user = await UserDB.findByPk(userId)
   const account = await resolveAccount(userId, 'gs')
-  if (!account?.stoken) throw new Error('当前原神账号缺少 stoken，请先发送 #扫码登录')
+  if (!account?.stoken) throw new Error('请先发送 #扫码登录')
   const selectedUid = user?.games.gs?.uid
   const uid =
     (selectedUid && account.uids.gs?.includes(selectedUid) ? selectedUid : account.uids.gs?.[0]) ||
@@ -386,7 +386,7 @@ export async function getGachaImportUrl(userId: string): Promise<{ uid: string; 
     },
     '获取抽卡记录授权',
   )
-  if (!data.authkey) throw new Error('响应缺少 authkey，请重新扫码登录')
+  if (!data.authkey) throw new Error('未能获取抽卡记录授权，请重新发送 #扫码登录')
   const params = new URLSearchParams({
     authkey: data.authkey,
     authkey_ver: '1',

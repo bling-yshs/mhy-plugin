@@ -43,7 +43,7 @@ async function requestToken(url, init, label) {
         throw new Error(`${label}失败：HTTP ${response.status}`);
     const payload = (await response.json());
     if (payload.retcode !== 0)
-        throw new CredentialExpiredError(`${label}失败：返回码 ${payload.retcode}，请尝试重新扫码登录`);
+        throw new CredentialExpiredError(`${label}失败：返回码 ${payload.retcode}，请重新发送 #扫码登录`);
     if (!payload.data)
         throw new Error(`${label}失败：响应缺少数据`);
     return payload.data;
@@ -103,7 +103,7 @@ function passportBody(data) {
  * @returns 兑换得到的凭据
  */
 async function exchangeToken(login, target, device, lifecycleId, signal) {
-    const label = target === TOKEN_TYPE.ltoken ? '兑换 LToken' : '兑换 Cookie Token';
+    const label = '获取登录信息';
     const body = passportBody({
         dst_token_type: target,
         src_token: { token: login.stoken, token_type: 1 },
@@ -134,7 +134,7 @@ async function exchangeToken(login, target, device, lifecycleId, signal) {
     }, label);
     const token = data.token;
     if (!token?.token || (token.token_type != null && Number(token.token_type) !== target))
-        throw new Error(`${label}失败：响应缺少 V2 凭据，请重新扫码登录`);
+        throw new Error('登录信息不完整，请重新发送 #扫码登录');
     if (data.user_info?.aid != null && String(data.user_info.aid) !== login.accountId)
         throw new Error(`${label}失败：返回的账号与绑定账号不一致`);
     return token.token;
@@ -165,7 +165,7 @@ export async function exchangeCookieBySToken(login, device = createDevice(), sig
         ].join('; ');
     }
     if (!login.ltoken)
-        throw new CredentialExpiredError('账号缺少 MID 和 LToken，请重新扫码登录');
+        throw new CredentialExpiredError('登录信息不完整，请重新发送 #扫码登录');
     const query = new URLSearchParams({ game_biz: 'hk4e_cn', uid: accountId, stoken: login.stoken });
     const data = await requestToken(`${COOKIE_BY_STOKEN_URL}?${query}`, {
         headers: {
@@ -173,9 +173,9 @@ export async function exchangeCookieBySToken(login, device = createDevice(), sig
             'User-Agent': 'Mozilla/5.0 miHoYoBBS/2.71.1',
         },
         signal,
-    }, '获取 cookie_token');
+    }, '获取登录信息');
     if (!data.cookie_token)
-        throw new Error('响应缺少 cookie_token，请重新扫码登录');
+        throw new Error('登录信息不完整，请重新发送 #扫码登录');
     return `ltoken=${login.ltoken}; ltuid=${accountId}; cookie_token=${data.cookie_token}; account_id=${accountId}`;
 }
 /** 用发送者已绑定账号的 SToken 兑换 LToken 和 Cookie Token，并刷新兼容缓存。
@@ -192,13 +192,13 @@ export async function refreshUserCookies(userId) {
         const accountId = String(account.ltuid);
         let message;
         if (!account.stoken) {
-            message = '缺少 stoken，请重新扫码登录';
+            message = '登录信息不完整，请重新发送 #扫码登录';
         }
         else {
             try {
                 await refreshAccountCookie(accountId, userId);
                 autoRefreshCooldown.delete(accountId);
-                message = 'CK 刷新成功';
+                message = '登录状态刷新成功';
             }
             catch (error) {
                 message = error instanceof Error ? error.message : '刷新失败，请稍后重试';
@@ -227,11 +227,11 @@ export async function refreshAccountCookie(accountId, userId) {
     const task = (async () => {
         const account = await MysUserDB.findByPk(accountId);
         if (!account)
-            throw new Error('账号不存在，请重新扫码登录');
+            throw new Error('未找到账号，请先发送 #扫码登录');
         let ck;
         try {
             if (!account.stoken)
-                throw new CredentialExpiredError('缺少 stoken，请重新扫码登录');
+                throw new CredentialExpiredError('登录信息不完整，请重新发送 #扫码登录');
             ck = await exchangeCookieBySToken({
                 accountId,
                 stoken: account.stoken,
@@ -252,7 +252,7 @@ export async function refreshAccountCookie(accountId, userId) {
                 current.stoken !== account.stoken ||
                 current.mid !== account.mid ||
                 current.ck !== account.ck)
-                throw new Error('账号绑定或凭据已变更，请重新执行刷新');
+                throw new Error('账号登录信息已变更，请再次刷新');
             await current.update({ ck, ck_valid: true }, { transaction, fields: ['ck', 'ck_valid'] });
         });
         await notifyAccountChange({ accountId, userIds: await accountUsers(accountId) });
@@ -308,7 +308,7 @@ export async function getGachaImportUrl(userId) {
     const user = await UserDB.findByPk(userId);
     const account = await resolveAccount(userId, 'gs');
     if (!account?.stoken)
-        throw new Error('当前原神账号缺少 stoken，请先发送 #扫码登录');
+        throw new Error('请先发送 #扫码登录');
     const selectedUid = user?.games.gs?.uid;
     const uid = (selectedUid && account.uids.gs?.includes(selectedUid) ? selectedUid : account.uids.gs?.[0]) ||
         '';
@@ -341,7 +341,7 @@ export async function getGachaImportUrl(userId) {
         },
     }, '获取抽卡记录授权');
     if (!data.authkey)
-        throw new Error('响应缺少 authkey，请重新扫码登录');
+        throw new Error('未能获取抽卡记录授权，请重新发送 #扫码登录');
     const params = new URLSearchParams({
         authkey: data.authkey,
         authkey_ver: '1',

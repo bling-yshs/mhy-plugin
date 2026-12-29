@@ -146,7 +146,7 @@ async function waitForQrConfirmed(state, ticket, onStatus) {
                 payload.data.tokens?.[0];
             const stoken = tokenInfo?.token;
             if (!accountId || !mid || !stoken) {
-                throw new Error(`扫码已确认，但没有拿到完整 SToken 信息: accountId=${accountId ?? '-'}, mid=${mid ?? '-'}, tokens=${payload.data.tokens?.length ?? 0}`);
+                throw new Error('扫码已确认，但登录信息不完整，请重新发送 #扫码登录');
             }
             return { accountId, mid, stoken };
         }

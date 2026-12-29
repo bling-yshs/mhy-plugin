@@ -11,12 +11,12 @@ export async function getReminderRole(userId: string): Promise<{ uid: string; ac
   const user = await UserDB.findByPk(userId)
   const uid = user?.games.gs?.uid
   if (!user || !uid) throw new Error('请先绑定并启用原神 UID')
-  if (!user.ltuids) throw new Error('请先绑定米游社账号的 CK')
+  if (!user.ltuids) throw new Error('请先发送 #扫码登录')
   const accounts = await MysUserDB.findAll({
     where: { ltuid: { [Op.in]: user.ltuids.split(',') } },
   })
   const account = accounts.find(account => account.ck && account.uids.gs?.includes(uid))
-  if (!account) throw new Error('当前启用原神 UID 尚未绑定本人的米游社账号，请先绑定 CK')
+  if (!account) throw new Error('请发送 #扫码登录，并使用当前原神 UID 对应的米游社账号扫码')
   return { uid, accountId: String(account.ltuid) }
 }
 

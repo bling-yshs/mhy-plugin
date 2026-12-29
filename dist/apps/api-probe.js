@@ -67,7 +67,7 @@ export class MhyApiProbe extends plugin {
                 ? (await getAccounts(userId)).find((item) => String(item.ltuid) === String(input.accountId))
                 : await resolveAccount(userId, game);
             if (!account?.ck)
-                throw new Error('请先绑定米游社账号');
+                throw new Error('请先发送 #扫码登录');
             const uid = String(input.uid || account.uids?.[game]?.[0] || '');
             if (!uid)
                 throw new Error(`该账号没有 ${game} 游戏 UID，请在 JSON 中指定 uid`);
