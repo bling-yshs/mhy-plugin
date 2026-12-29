@@ -9,7 +9,7 @@ export class MhyStoken extends plugin {
   constructor() {
     super({
       name: '[mhy-plugin]SToken',
-      dsc: '刷新米游社 CK、获取原神抽卡链接、更新抽卡记录',
+      dsc: '刷新米游社登录状态、获取原神抽卡链接、更新抽卡记录',
       event: 'message',
       priority: 90,
       rule: [
@@ -27,18 +27,18 @@ export class MhyStoken extends plugin {
     const userId = String(this.e.mainUserId || this.e.originalUserId || this.e.user_id)
     const key = `mhy:refresh-ck:${userId}`
     if (running.has(key)) {
-      await this.reply('CK 正在刷新，请稍候')
+      await this.reply('正在刷新登录状态，请稍候')
       return true
     }
     running.add(key)
     try {
       if (!(await redis.set(key, '1', { NX: true, EX: 60 }))) {
-        await this.reply('CK 正在刷新或请求过快，请一分钟后再试')
+        await this.reply('正在刷新登录状态或请求过快，请一分钟后再试')
         return true
       }
       await this.reply((await refreshUserCookies(userId)).join('\n'))
     } catch {
-      await this.reply('刷新 CK 失败，请稍后重试')
+      await this.reply('刷新登录状态失败，请稍后重试')
     } finally {
       running.delete(key)
     }

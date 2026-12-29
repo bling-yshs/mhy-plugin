@@ -159,7 +159,7 @@ async function executeOnce(
   if (isSign && !cn) throw new Error('当前签到仅支持国服')
   const suppliedId = accountIdFromCookie(context.cookie)
   if (context.accountId && suppliedId && String(context.accountId) !== suppliedId)
-    throw new Error('请求账号与 Cookie 归属不一致')
+    throw new Error('请求的账号与登录账号不一致')
   let account =
     context.accountId || suppliedId
       ? await MysUserDB.findByPk(context.accountId || suppliedId)
@@ -167,7 +167,7 @@ async function executeOnce(
   if (!account && context.userId && !context.cookie && game !== 'bh3')
     account = await resolveAccount(context.userId, game)
   const cookie = account?.ck || context.cookie
-  if (!cookie) throw new Error('请先绑定米游社账号')
+  if (!cookie) throw new Error('请先发送 #扫码登录')
   const accountId = account ? String(account.ltuid) : suppliedId
   let device = accountId ? await ensureDevice(accountId) : undefined
   if (!device) {
