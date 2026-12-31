@@ -8,8 +8,8 @@ export type JsonValue =
   | JsonValue[]
   | { [key: string]: JsonValue | undefined }
 export type Game = 'gs' | 'sr' | 'zzz'
-/** 支持签到的游戏，崩坏3 只用于签到。 */
-export type SignGame = Game | 'bh3'
+/** 支持签到的游戏，崩坏3 和星布谷地仅接入签到。 */
+export type SignGame = Game | 'bh3' | 'hyg'
 export type ApiResponse<T = Record<string, JsonValue>> = {
   retcode: number
   message: string
@@ -46,6 +46,7 @@ export interface Operations {
   bbs_sign_home: { params: Record<string, never>; data: Record<string, JsonValue> }
   bbs_sign: { params: Record<string, never>; data: Record<string, JsonValue> }
   bh3Roles: { params: Record<string, never>; data: { list?: GameRole[] } }
+  hygRoles: { params: Record<string, never>; data: { list?: GameRole[] } }
   index: { params: { avatar_list_type?: number }; data: Record<string, JsonValue> }
   dailyNote: { params: Record<string, never>; data: Record<string, JsonValue> }
   character: { params: Record<string, never>; data: Record<string, JsonValue> }

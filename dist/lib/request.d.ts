@@ -1,4 +1,4 @@
-import type { ApiResponse, Game, JsonValue, Operations, RequestContext } from '../types/api.js';
+import type { ApiResponse, Game, JsonValue, Operations, RequestContext, SignGame } from '../types/api.js';
 export type RequestProbeOptions = {
     method?: 'GET' | 'POST';
     body?: JsonValue;
@@ -9,6 +9,11 @@ export type RequestProbeOptions = {
  * @returns 是否接管
  */
 export declare function handlesOperation(operation: string): boolean;
+/** 判断游戏是否仅接入国服签到，角色和区服由米游社实时提供。
+ * @param game 游戏标识
+ * @returns 是否仅接入签到
+ */
+export declare function isSignOnlyGame(game: SignGame): game is 'bh3' | 'hyg';
 /** 根据旧 UID 规则确定区服。
  * @param uid 游戏 UID
  * @param game 游戏标识

@@ -1,7 +1,7 @@
 import { SignRecordDB } from '../db/index.js';
 import type { SignGame } from '../types/api.js';
 /** 签到游戏及图片中的展示顺序。 */
-export declare const signGames: readonly ["gs", "sr", "zzz", "bh3"];
+export declare const signGames: readonly ["gs", "sr", "zzz", "bh3", "hyg"];
 export declare const gameNames: Record<SignGame, string>;
 type Award = {
     name: string;
@@ -32,7 +32,7 @@ export type CheckInReport = {
     accounts: number;
     groups: GameGroup[];
 };
-/** 处理发送者全部账号的四个游戏签到：可同时设置自动签到开关，按模式签到后读取当天记录。
+/** 处理发送者全部账号的游戏签到，可同时设置自动签到开关，按模式签到后读取当天记录。
  * @param userId 发送者 ID
  * @param mode 签到模式
  * @param autoSign 要设置的自动签到开关，不传时不修改

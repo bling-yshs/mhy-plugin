@@ -2,17 +2,18 @@ import dayjs from 'dayjs'
 import { fileURLToPath } from 'node:url'
 import { AutoSignSettingDB, MysUserDB, SignRecordDB, UserDB, writeTransaction } from '../db/index.js'
 import { getAccounts } from './accounts.js'
-import { getServer, request } from './request.js'
+import { getServer, isSignOnlyGame, request } from './request.js'
 import type { ApiResponse, JsonValue, SignGame } from '../types/api.js'
 
 const running = new Set<string>()
 /** 签到游戏及图片中的展示顺序。 */
-export const signGames = ['gs', 'sr', 'zzz', 'bh3'] as const satisfies readonly SignGame[]
+export const signGames = ['gs', 'sr', 'zzz', 'bh3', 'hyg'] as const satisfies readonly SignGame[]
 export const gameNames: Record<SignGame, string> = {
   gs: '原神',
   sr: '崩坏：星穹铁道',
   zzz: '绝区零',
   bh3: '崩坏3',
+  hyg: '星布谷地',
 }
 const rendererUrl = new URL('../../../../lib/renderer/loader.js', import.meta.url)
 const templateFile = fileURLToPath(new URL('../../resources/check-in/index.html', import.meta.url))
@@ -48,19 +49,20 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
-/** 查询账号在指定游戏下的签到角色；崩坏3 的 UID 无法推出服务器，每次实时查询米游社角色列表。
+/** 查询账号在指定游戏下的签到角色，崩坏3 和星布谷地每次向米游社查询角色和区服。
  * @param account 米游社账号
  * @param game 游戏
  * @returns 角色及服务器
  */
 async function accountRoles(account: MysUserDB, game: SignGame): Promise<Role[]> {
   const ltuid = String(account.ltuid)
-  if (game !== 'bh3')
+  if (!isSignOnlyGame(game))
     return (account.uids[game] || []).map(uid => ({ ltuid, uid, region: getServer(uid, game) }))
-  const result = await request('bh3Roles', { game, uid: '', accountId: ltuid }, {})
-  if (result.retcode !== 0) throw new Error(result.message || `崩坏3角色查询失败：${result.retcode}`)
+  const result = await request(`${game}Roles`, { game, uid: '', accountId: ltuid }, {})
+  if (result.retcode !== 0)
+    throw new Error(result.message || `${gameNames[game]}角色查询失败：${result.retcode}`)
   return (result.data?.list || [])
-    .filter(role => role.game_biz === 'bh3_cn')
+    .filter(role => role.game_biz === `${game}_cn`)
     .map(role => ({ ltuid, uid: String(role.game_uid), region: role.region }))
 }
 
@@ -115,7 +117,7 @@ async function signRole(
     let message = ''
     try {
       const account = await MysUserDB.findByPk(ltuid)
-      if (!account?.ck || (game !== 'bh3' && !account.uids[game]?.includes(uid)))
+      if (!account?.ck || (!isSignOnlyGame(game) && !account.uids[game]?.includes(uid)))
         throw new Error('账号或角色绑定已变更，请重新绑定')
       const context = { game, uid, accountId: ltuid, server: region }
       const info = await request('bbs_sign_info', context, {})
@@ -206,7 +208,7 @@ function parseResult(raw: string | null | undefined): { summary?: Summary; error
   }
 }
 
-/** 处理发送者全部账号的四个游戏签到：可同时设置自动签到开关，按模式签到后读取当天记录。
+/** 处理发送者全部账号的游戏签到，可同时设置自动签到开关，按模式签到后读取当天记录。
  * @param userId 发送者 ID
  * @param mode 签到模式
  * @param autoSign 要设置的自动签到开关，不传时不修改
