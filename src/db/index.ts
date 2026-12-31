@@ -9,7 +9,7 @@ import {
 import { mkdir } from 'node:fs/promises'
 import path from 'node:path'
 import { migrateDatabase } from './migrations.js'
-import type { SignGame } from '../types/api.js'
+import type { Game, SignGame } from '../types/api.js'
 
 // 测试可显式指定数据库，正常启动沿用云崽配置。
 const configUrl = new URL('../../../../lib/config/config.js', import.meta.url)
@@ -135,13 +135,15 @@ export class CommissionReminderSettingDB extends Model {
   declare bot_id: string
   declare group_id: string
   declare user_id: string
+  declare game: Game
   declare last_success_at: string
 }
 CommissionReminderSettingDB.init(
   {
     bot_id: { type: DataTypes.TEXT, allowNull: false },
     group_id: { type: DataTypes.TEXT, allowNull: false },
-    user_id: { type: DataTypes.TEXT, primaryKey: true },
+    user_id: { type: DataTypes.TEXT, allowNull: false, primaryKey: true },
+    game: { type: DataTypes.TEXT, allowNull: false, primaryKey: true },
     last_success_at: {
       type: DataTypes.TEXT,
       allowNull: false,

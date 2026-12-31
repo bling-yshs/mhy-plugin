@@ -103,7 +103,8 @@ export class CommissionReminderSettingDB extends Model {
 CommissionReminderSettingDB.init({
     bot_id: { type: DataTypes.TEXT, allowNull: false },
     group_id: { type: DataTypes.TEXT, allowNull: false },
-    user_id: { type: DataTypes.TEXT, primaryKey: true },
+    user_id: { type: DataTypes.TEXT, allowNull: false, primaryKey: true },
+    game: { type: DataTypes.TEXT, allowNull: false, primaryKey: true },
     last_success_at: {
         type: DataTypes.TEXT,
         allowNull: false,

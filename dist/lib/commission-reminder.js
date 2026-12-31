@@ -1,70 +1,139 @@
 import dayjs from 'dayjs';
 import { Op } from 'sequelize';
-import { CommissionReminderSettingDB, MysUserDB, UserDB } from '../db/index.js';
+import { CommissionReminderSettingDB, MysUserDB, UserDB, writeTransaction } from '../db/index.js';
 import { request } from './request.js';
-/** 精确匹配用户当前启用原神 UID 的本人账号。
- * @param userId 账号模型中的用户 ID
- * @returns 当前 UID 及归属账号
+/** 逐游戏匹配当前 UID 和本人登录账号，关闭设置时只读取 UID。
+ * @param userId 发送者 ID
+ * @param games 需要处理的游戏
+ * @param checkLogin 是否检查账号归属和登录状态
+ * @returns 各游戏的当前角色、米游社账号或无法开启的原因
  */
-export async function getReminderRole(userId) {
+async function getReminderRoles(userId, games, checkLogin = true) {
     const user = await UserDB.findByPk(userId);
-    const uid = user?.games.gs?.uid;
-    if (!user || !uid)
-        throw new Error('请先绑定并启用原神 UID');
-    if (!user.ltuids)
-        throw new Error('请先发送 #扫码登录');
-    const accounts = await MysUserDB.findAll({
-        where: { ltuid: { [Op.in]: user.ltuids.split(',') } },
+    const accounts = checkLogin && user?.ltuids
+        ? await MysUserDB.findAll({ where: { ltuid: { [Op.in]: user.ltuids.split(',') } } })
+        : [];
+    const selected = user?.games;
+    return games.map(game => {
+        const uid = selected?.[game]?.uid || '';
+        const account = accounts.find(item => item.ck && item.ck_valid && item.uids[game]?.includes(uid));
+        let error = '';
+        if (checkLogin && !uid)
+            error = '未绑定角色';
+        else if (checkLogin && !account)
+            error = '需要扫码登录';
+        return { game, uid, accountId: account ? String(account.ltuid) : '', error };
     });
-    const account = accounts.find(account => account.ck && account.uids.gs?.includes(uid));
-    if (!account)
-        throw new Error('请发送 #扫码登录，并使用当前原神 UID 对应的米游社账号扫码');
-    return { uid, accountId: String(account.ltuid) };
 }
-/** 每天北京时间 22:00 检查当前 UID，按机器人和群汇总未领奖用户并一次发送。
- * @returns 当轮检查及发送完成，查询或群消息发送失败时记录日志并继续
+/** 为选中的游戏设置接收群，批量开启时跳过无法查询的角色。
+ * @param userId 发送者 ID
+ * @param botId 接收指令的机器人 ID
+ * @param groupId 接收提醒的群号
+ * @param games 本次要设置的游戏
+ * @param enabled 是否开启
+ * @returns 供图片和文字回执使用的逐游戏设置结果
+ */
+export async function setReminders(userId, botId, groupId, games, enabled) {
+    const roles = await getReminderRoles(userId, games, enabled);
+    await writeTransaction(async (transaction) => {
+        if (!enabled) {
+            await CommissionReminderSettingDB.destroy({
+                where: { user_id: userId, game: { [Op.in]: games } },
+                transaction,
+            });
+            return;
+        }
+        for (const { game, error } of roles) {
+            if (error)
+                continue;
+            await CommissionReminderSettingDB.upsert({ user_id: userId, game, bot_id: botId, group_id: groupId }, { fields: ['user_id', 'game', 'bot_id', 'group_id'], transaction });
+        }
+    });
+    return roles.map(({ game, uid, error }) => ({
+        game,
+        uid,
+        empty: enabled && !uid,
+        auto: error ? '' : enabled ? 'on' : 'off',
+        autoText: error || (enabled ? '已开启' : '已关闭'),
+    }));
+}
+/** 查询实时便笺，严格区分已完成、需要提醒和接口异常。
+ * @param game 游戏标识
+ * @param uid 当前角色 UID
+ * @param accountId 角色所属的米游社账号
+ * @returns 待提醒的事项，已完成时返回空字符串
+ */
+async function getPendingReminder(game, uid, accountId) {
+    const { retcode, data } = await request('dailyNote', { game, uid, accountId }, {});
+    if (retcode !== 0)
+        throw new Error(`日常查询失败：${retcode}`);
+    if (game === 'gs') {
+        const received = data?.is_extra_task_reward_received;
+        if (typeof received !== 'boolean')
+            throw new Error('委托奖励领取状态缺失或类型异常');
+        return received ? '' : '原神每日委托奖励尚未领取';
+    }
+    const score = game === 'sr'
+        ? { current: data?.current_train_score, max: data?.max_train_score }
+        : data?.vitality;
+    if (!score || typeof score !== 'object' || Array.isArray(score))
+        throw new Error('活跃度数据缺失');
+    const { current, max } = score;
+    if (typeof current !== 'number' || typeof max !== 'number' || current < 0 || max <= 0)
+        throw new Error('活跃度数据异常');
+    if (current >= max)
+        return '';
+    return `${game === 'sr' ? '星铁每日实训' : '绝区零今日活跃度'} ${current}/${max}`;
+}
+/** 每天北京时间 22:00 检查订阅，每群汇总一条消息，同一用户只提及一次。
+ * @returns 本轮处理完成，单个游戏或群失败时记录日志并继续
  */
 export async function runCommissionReminders() {
-    const settings = await CommissionReminderSettingDB.findAll();
+    const settings = await CommissionReminderSettingDB.findAll({ order: [['game', 'ASC']] });
     const groups = new Map();
     for (const setting of settings) {
+        const { user_id: userId, game, bot_id: botId, group_id: groupId } = setting;
         try {
-            const role = await getReminderRole(setting.user_id);
-            const response = await request('dailyNote', { game: 'gs', ...role }, {});
-            if (response.retcode !== 0)
-                throw new Error(`委托查询失败：${response.retcode}`);
-            const received = response.data?.is_extra_task_reward_received;
-            if (typeof received !== 'boolean')
-                throw new Error('委托奖励领取状态缺失或类型异常');
-            if (received) {
+            const [role] = await getReminderRoles(userId, [game]);
+            if (role.error)
+                throw new Error(role.error);
+            const pending = await getPendingReminder(game, role.uid, role.accountId);
+            if (!pending) {
                 await setting.update({ last_success_at: dayjs().format('YYYY-MM-DD HH:mm:ss') });
                 continue;
             }
-            const key = `${setting.bot_id}:${setting.group_id}`;
+            const key = `${botId}:${groupId}`;
             let group = groups.get(key);
             if (!group) {
-                group = { botId: setting.bot_id, groupId: setting.group_id, users: [] };
+                group = { botId, groupId, users: new Map(), pending: [] };
                 groups.set(key, group);
             }
-            group.users.push({ userId: setting.user_id, uid: role.uid });
+            const lines = group.users.get(userId) || [];
+            lines.push(`${pending}（UID ${role.uid}）`);
+            group.users.set(userId, lines);
+            group.pending.push({ user_id: userId, game });
         }
         catch (error) {
-            logger.warn(`[mhy-plugin] 委托提醒 ${setting.bot_id}:${setting.group_id}:${setting.user_id} 失败`, error);
+            logger.warn(`[mhy-plugin] 日常提醒 ${botId}:${groupId}:${userId}:${game} 失败`, error);
         }
     }
     for (const group of groups.values()) {
         try {
             const message = [
-                '您的原神今日委托奖励尚未领取：\n',
-                ...group.users.flatMap(user => [segment.at(user.userId), ` UID: ${user.uid}\n`]),
+                '日常提醒',
+                ...Array.from(group.users).flatMap(([userId, lines]) => [
+                    '\n',
+                    segment.at(userId),
+                    `\n${lines.join('\n')}`,
+                ]),
             ];
             const sent = await Bot.sendGroupMsg(group.botId, group.groupId, message);
             if (!sent)
-                throw new Error('委托提醒群消息发送失败');
-            await CommissionReminderSettingDB.update({ last_success_at: dayjs().format('YYYY-MM-DD HH:mm:ss') }, { where: { user_id: { [Op.in]: group.users.map(user => user.userId) } } });
+                throw new Error('日常提醒群消息发送失败');
+            await CommissionReminderSettingDB.update({ last_success_at: dayjs().format('YYYY-MM-DD HH:mm:ss') }, { where: { bot_id: group.botId, group_id: group.groupId, [Op.or]: group.pending } });
         }
         catch (error) {
-            logger.warn(`[mhy-plugin] 委托提醒群 ${group.botId}:${group.groupId} 发送失败`, error);
+            logger.warn(`[mhy-plugin] 日常提醒群 ${group.botId}:${group.groupId} 发送失败`, error);
         }
     }
 }

@@ -16,7 +16,7 @@
 
 `20261207000100-add-mys-user-ck-valid` 为 `MysUsers` 添加 `ck_valid BOOLEAN NOT NULL DEFAULT 1`，已有账号全部视为凭据有效，用途见 [游戏签到](check-in.md)。
 
-其余业务表保持原结构。
+`20261231000100-reminders-by-game` 将 `CommissionReminderSettings` 的主键改为 `user_id` 和 `game`。已有订阅写入 `gs`，星铁和绝区零分别使用 `sr` 和 `zzz`。详见[游戏日常提醒](commission-reminder.md)。
 
 ## 安装与更新
 
@@ -51,7 +51,13 @@ pnpm db:migrate:status
 pnpm db:migrate:undo
 ```
 
-该命令先备份，再执行最近一次迁移的 `down`。`add-mys-user-ck-valid` 的 `down` 删除 `ck_valid` 列；`simplify-commission-reminders` 的 `down` 恢复 `enabled` 和 `last_check_date`，现存订阅设为开启。撤销结构后需要使用与旧结构对应的插件代码再启动；当前版本启动会自动再次执行被撤销的迁移。迁移时删除的历史关闭记录可从迁移前备份恢复。
+该命令先备份，再执行最近一次迁移的 `down`。
+
+- `reminders-by-game` 恢复以用户为主键的旧表，只保留原神订阅。星铁和绝区零订阅可从回退前备份恢复。
+- `add-mys-user-ck-valid` 删除 `ck_valid` 列。
+- `simplify-commission-reminders` 恢复 `enabled` 和 `last_check_date`，现存订阅设为开启。迁移时删除的历史关闭记录可从迁移前备份恢复。
+
+撤销结构后需要使用与旧结构对应的插件代码再启动。当前版本启动会自动再次执行被撤销的迁移。
 
 ## 后续结构修改
 

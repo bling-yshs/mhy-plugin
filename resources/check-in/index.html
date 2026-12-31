@@ -75,6 +75,38 @@
         padding: 4px 12px;
         border-radius: 999px;
       }
+      .reminder .hero {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 24px 28px 68px;
+      }
+      .reminder .hero h1 {
+        font-size: 30px;
+        margin: 0;
+      }
+      .reminder .meta {
+        margin: 0;
+        font-size: 17px;
+      }
+      .reminder .game-head {
+        min-height: 90px;
+        gap: 14px;
+      }
+      .reminder .game-icon {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+      }
+      .reminder .note {
+        color: #646d80;
+        margin-top: 2px;
+        font-size: 14px;
+      }
+      .reminder .auto,
+      .reminder .count {
+        font-size: 15px;
+      }
 
       .body {
         margin-top: -44px;
@@ -314,27 +346,33 @@
     </style>
   </head>
   <body>
-    <div id="container">
+    <div id="container" class="{{if !counts}}reminder{{/if}}">
       <div class="hero">
-        <div class="eyebrow">{{eyebrow}}</div>
+        {{if eyebrow}}<div class="eyebrow">{{eyebrow}}</div>{{/if}}
         <h1>{{title}}</h1>
-        <div class="meta"><span>{{date}}</span><span>{{accounts}}</span></div>
+        {{if meta}}<div class="meta">{{if counts}}<span>{{date}}</span>{{/if}}<span>{{meta}}</span></div>{{/if}}
       </div>
       <div class="body">
+        {{if counts}}
         <div class="card summary">
           <div class="ok"><b>{{counts.success}}</b><span>签到成功</span></div>
           <div class="done"><b>{{counts.done}}</b><span>今日已签到</span></div>
           <div class="fail"><b>{{counts.fail}}</b><span>签到失败</span></div>
         </div>
 
-        {{each groups group}}
+        {{/if}} {{each groups group}}
         <div class="card {{group.game}}{{if group.empty}} empty{{/if}}">
           <div class="game-head">
-            <img class="game-icon" src="{{group.icon}}" /><span class="name">{{group.name}}</span>
-            {{if group.empty}}<span class="count">未绑定角色</span>{{/if}}
+            <img class="game-icon" src="{{group.icon}}" />
+            <div>
+              <div class="name">{{group.name}}</div>
+              {{if group.uid}}<div class="note">UID {{group.uid}}</div>{{/if}}
+            </div>
+            {{if group.empty}}<span class="count">未绑定角色</span>
+            {{else if !counts && !group.auto}}<span class="count">{{group.autoText}}</span>{{/if}}
             {{if group.auto}}<span class="auto {{group.auto}}">{{group.autoText}}<i class="switch"></i></span>{{/if}}
           </div>
-          {{each group.roles role}}
+          {{if counts}} {{each group.roles role}}
           <div class="role{{if role.failed}} failed{{/if}}">
             <div class="icon">
               {{if role.icon}}
@@ -366,13 +404,13 @@
             </div>
             <span class="status {{role.status.cls}}">{{role.status.text}}</span>
           </div>
-          {{/each}} {{if group.error}}
+          {{/each}} {{/if}} {{if group.error}}
           <div class="group-error">{{group.error}}</div>
           {{/if}}
         </div>
         {{/each}}
       </div>
-      <div class="footer">mhy-plugin · 每天 00:02 自动签到</div>
+      {{if footer}}<div class="footer">mhy-plugin · {{footer}}</div>{{/if}}
     </div>
   </body>
 </html>

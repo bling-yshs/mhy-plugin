@@ -1,5 +1,5 @@
 import { Sequelize, DataTypes, Model, type ModelAttributes, type Transaction } from 'sequelize';
-import type { SignGame } from '../types/api.js';
+import type { Game, SignGame } from '../types/api.js';
 export declare const sequelize: Sequelize;
 type Uids = Partial<Record<'gs' | 'sr' | 'zzz', string[]>>;
 type GameItem = {
@@ -77,6 +77,7 @@ export declare class CommissionReminderSettingDB extends Model {
     bot_id: string;
     group_id: string;
     user_id: string;
+    game: Game;
     last_success_at: string;
 }
 export declare class AutoSignSettingDB extends Model {

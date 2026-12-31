@@ -1,30 +1,12 @@
-var __rewriteRelativeImportExtension = (this && this.__rewriteRelativeImportExtension) || function (path, preserveJsx) {
-    if (typeof path === "string" && /^\.\.?\//.test(path)) {
-        return path.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+?)?)\.([cm]?)ts$/i, function (m, tsx, d, ext, cm) {
-            return tsx ? preserveJsx ? ".jsx" : ".js" : d && (!ext || !cm) ? m : (d + ext + "." + cm.toLowerCase() + "js");
-        });
-    }
-    return path;
-};
 import dayjs from 'dayjs';
-import { fileURLToPath } from 'node:url';
+import { gameNames, renderGameReport } from './game-report.js';
 import { AutoSignSettingDB, MysUserDB, SignRecordDB, UserDB, writeTransaction } from '../db/index.js';
 import { getAccounts } from './accounts.js';
 import { getServer, isSignOnlyGame, request } from './request.js';
 const running = new Set();
 /** 签到游戏及图片中的展示顺序。 */
 export const signGames = ['gs', 'sr', 'zzz', 'bh3', 'hyg'];
-export const gameNames = {
-    gs: '原神',
-    sr: '崩坏：星穹铁道',
-    zzz: '绝区零',
-    bh3: '崩坏3',
-    hyg: '星布谷地',
-};
-const rendererUrl = new URL('../../../../lib/renderer/loader.js', import.meta.url);
-const templateFile = fileURLToPath(new URL('../../resources/check-in/index.html', import.meta.url));
-/** 游戏图标目录，模板生成在 temp/html 下，用绝对 file 地址引用。 */
-const iconDir = new URL('../../resources/check-in/icons/', import.meta.url).href;
+export { gameNames };
 /** 将异常转为文本。
  * @param error 异常
  * @returns 错误信息
@@ -291,17 +273,14 @@ const statusView = {
 export async function renderCheckIn(report, title) {
     const roles = report.groups.flatMap(group => group.roles);
     const count = (status) => roles.filter(role => role.status === status).length;
-    const now = dayjs();
-    const data = {
+    return renderGameReport({
         title,
         eyebrow: title === '每日签到' ? 'DAILY CHECK-IN' : 'AUTO CHECK-IN',
-        date: `${now.month() + 1}月${now.date()}日 星期${'日一二三四五六'[now.day()]}`,
-        accounts: `${report.accounts} 个米游社账号`,
+        meta: `${report.accounts} 个米游社账号`,
+        footer: '每天 00:02 自动签到',
         counts: { success: count('success'), done: count('already_signed'), fail: count('failed') },
         groups: report.groups.map(group => ({
             game: group.game,
-            name: gameNames[group.game],
-            icon: `${iconDir}${group.game}.png`,
             empty: !group.roles.length && !group.error,
             auto: group.roles.length ? group.auto : '',
             autoText: group.auto === 'partial' ? '部分开启' : '自动签到',
@@ -330,20 +309,7 @@ export async function renderCheckIn(report, title) {
                 };
             }),
         })),
-    };
-    const { default: loader } = await import(__rewriteRelativeImportExtension(rendererUrl.href));
-    const shotium = loader.renderers.get('shotium');
-    if (!shotium)
-        throw new Error('未加载 shotium 渲染后端');
-    const image = await shotium.screenshot('mhy-plugin/check-in', {
-        tplFile: templateFile,
-        viewport: { width: 540, height: 960 },
-        scale: 2,
-        ...data,
     });
-    if (!image)
-        throw new Error('签到图片生成失败');
-    return segment.image(image);
 }
 /** 执行每日自动签到，跳过凭据已失效的账号，逐角色隔离错误且不重试。
  * @returns 执行完成

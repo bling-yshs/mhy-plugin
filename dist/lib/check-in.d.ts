@@ -1,8 +1,9 @@
+import { gameNames } from './game-report.js';
 import { SignRecordDB } from '../db/index.js';
 import type { SignGame } from '../types/api.js';
 /** 签到游戏及图片中的展示顺序。 */
 export declare const signGames: readonly ["gs", "sr", "zzz", "bh3", "hyg"];
-export declare const gameNames: Record<SignGame, string>;
+export { gameNames };
 type Award = {
     name: string;
     cnt: number;
@@ -49,4 +50,3 @@ export declare function renderCheckIn(report: CheckInReport, title: string): Pro
  * @returns 执行完成
  */
 export declare function runAutoSign(): Promise<void>;
-export {};
