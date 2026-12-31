@@ -4,7 +4,15 @@ import { createDs, createSignDs } from './sign.js'
 import { accountIdFromCookie, resolveAccount } from './accounts.js'
 import { MysUserDB } from '../db/index.js'
 import { ensureDevice, refreshDevice, registerDeviceSession } from './devices.js'
-import type { ApiResponse, Device, Game, JsonValue, Operations, RequestContext } from '../types/api.js'
+import type {
+  ApiResponse,
+  Device,
+  Game,
+  JsonValue,
+  Operations,
+  RequestContext,
+  SignGame,
+} from '../types/api.js'
 
 export type RequestProbeOptions = {
   method?: 'GET' | 'POST'
@@ -41,6 +49,7 @@ const core = new Set([
   'getFp',
   'zzzUser',
   'bh3Roles',
+  'hygRoles',
 ])
 const fingerprints = new Map<string, { device: Device; expires: number }>()
 
@@ -50,6 +59,14 @@ const fingerprints = new Map<string, { device: Device; expires: number }>()
  */
 export function handlesOperation(operation: string): boolean {
   return core.has(aliases[operation] || operation)
+}
+
+/** 判断游戏是否仅接入国服签到，角色和区服由米游社实时提供。
+ * @param game 游戏标识
+ * @returns 是否仅接入签到
+ */
+export function isSignOnlyGame(game: SignGame): game is 'bh3' | 'hyg' {
+  return game === 'bh3' || game === 'hyg'
 }
 
 /** 根据旧 UID 规则确定区服。
@@ -122,12 +139,12 @@ export async function execute(
 ): Promise<ApiResponse<any>> {
   const result = await executeOnce(operation, context, params, probe)
   if (!isLoginExpired(result)) return result
-  if (context.game !== 'bh3') {
+  if (!isSignOnlyGame(context.game)) {
     const server = context.server || getServer(String(context.uid), context.game)
     if (!/cn_|_cn/.test(server)) return result
   }
   let accountId = String(context.accountId || accountIdFromCookie(context.cookie) || '')
-  if (!accountId && context.userId && !context.cookie && context.game !== 'bh3')
+  if (!accountId && context.userId && !context.cookie && !isSignOnlyGame(context.game))
     accountId = String((await resolveAccount(context.userId, context.game))?.ltuid || '')
   if (!accountId) return result
   const { autoRefreshAccountCookie } = await import('./stoken.js')
@@ -152,9 +169,9 @@ async function executeOnce(
   if (!core.has(op)) throw new Error(`尚未接管接口：${operation}`)
   const game = context.game
   const uid = String(context.uid)
-  // 崩坏3 只支持国服签到，服务器由角色列表提供，无法从 UID 推出。
-  const server = context.server || (game === 'bh3' ? '' : getServer(uid, game))
-  const cn = game === 'bh3' || /cn_|_cn/.test(server)
+  const signOnly = isSignOnlyGame(game)
+  const server = context.server || (signOnly ? '' : getServer(uid, game))
+  const cn = signOnly || /cn_|_cn/.test(server)
   const isSign = ['bbs_sign_info', 'bbs_sign_home', 'bbs_sign'].includes(op)
   if (isSign && !cn) throw new Error('当前签到仅支持国服')
   const suppliedId = accountIdFromCookie(context.cookie)
@@ -164,7 +181,7 @@ async function executeOnce(
     context.accountId || suppliedId
       ? await MysUserDB.findByPk(context.accountId || suppliedId)
       : undefined
-  if (!account && context.userId && !context.cookie && game !== 'bh3')
+  if (!account && context.userId && !context.cookie && !signOnly)
     account = await resolveAccount(context.userId, game)
   const cookie = account?.ck || context.cookie
   if (!cookie) throw new Error('请先发送 #扫码登录')
@@ -337,10 +354,10 @@ async function executeOnce(
     query.set('region', server)
     query.set('game_uid', uid)
   }
-  if (op === 'bh3Roles') {
+  if (op === 'bh3Roles' || op === 'hygRoles') {
     url = 'https://api-takumi.mihoyo.com/binding/api/getUserGameRolesByCookie'
     for (const key of [...query.keys()]) query.delete(key)
-    query.set('game_biz', 'bh3_cn')
+    query.set('game_biz', op === 'hygRoles' ? 'hyg_cn' : 'bh3_cn')
   }
   if (isSign) {
     const actId = {
@@ -348,9 +365,11 @@ async function executeOnce(
       sr: 'e202304121516551',
       zzz: 'e202406242138391',
       bh3: 'e202306201626331',
+      hyg: 'e202611241658231',
     }[game]
     const action = op === 'bbs_sign' ? 'sign' : op === 'bbs_sign_info' ? 'info' : 'home'
-    url = `https://api-takumi.mihoyo.com/event/luna/${action}`
+    const path = game === 'hyg' ? 'luna/hyg' : 'luna'
+    url = `https://api-takumi.mihoyo.com/event/${path}/${action}`
     for (const key of [...query.keys()]) query.delete(key)
     const fields = { act_id: actId, region: server, uid, lang: 'zh-cn' }
     if (op === 'bbs_sign') body = JSON.stringify(fields)
@@ -407,7 +426,8 @@ async function executeOnce(
     headers.set('Origin', 'https://act.mihoyo.com')
     headers.set('Referer', 'https://act.mihoyo.com')
     headers.set('X-Requested-With', 'com.mihoyo.hyperion')
-    if (game === 'gs' || game === 'zzz') headers.set('x-rpc-signgame', game === 'gs' ? 'hk4e' : 'zzz')
+    if (game === 'gs' || game === 'zzz' || game === 'hyg')
+      headers.set('x-rpc-signgame', game === 'gs' ? 'hk4e' : game)
   }
   if (body) headers.set('Content-Type', 'application/json')
   const signal = context.signal

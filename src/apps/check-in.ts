@@ -7,7 +7,7 @@ export class MhyCheckIn extends plugin {
   constructor() {
     super({
       name: '[mhy-plugin]签到',
-      dsc: '四游戏手动与自动签到',
+      dsc: '米游社游戏手动与自动签到',
       event: 'message',
       priority: -387420490,
       rule: [
