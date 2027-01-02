@@ -78,6 +78,7 @@ export declare class CommissionReminderSettingDB extends Model {
     group_id: string;
     user_id: string;
     game: Game;
+    uid: string;
     last_success_at: string;
 }
 export declare class AutoSignSettingDB extends Model {

@@ -105,6 +105,7 @@ CommissionReminderSettingDB.init({
     group_id: { type: DataTypes.TEXT, allowNull: false },
     user_id: { type: DataTypes.TEXT, allowNull: false, primaryKey: true },
     game: { type: DataTypes.TEXT, allowNull: false, primaryKey: true },
+    uid: { type: DataTypes.TEXT, allowNull: false, primaryKey: true },
     last_success_at: {
         type: DataTypes.TEXT,
         allowNull: false,

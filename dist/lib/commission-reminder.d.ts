@@ -14,7 +14,7 @@ export declare function setReminders(userId: string, botId: string, groupId: str
     auto: string;
     autoText: string;
 }[]>;
-/** 每天北京时间 22:00 检查订阅，每群汇总一条消息，同一用户只提及一次。
+/** 每天北京时间 22:00 检查订阅，每群汇总一条消息，每人一行，按游戏合并 UID。
  * @returns 本轮处理完成，单个游戏或群失败时记录日志并继续
  */
 export declare function runCommissionReminders(): Promise<void>;
